@@ -1,0 +1,117 @@
+Nebula Mobile 0.2.0 (AArch64) - privilege level 1
+dtb: 1048576 bytes  ram: 0x40000000+1024 MiB  cpus: 4  psci: Hvc
+mmu: on, 1024 MiB mapped
+memory: 1005 MiB free, 16 MiB kernel heap
+storage: RAM disk, 4078 KiB free
+cpus online: 4
+-- self-test --
+[ ok ] MMU and W^X controls are enabled
+[ ok ] kernel write to .rodata faults
+[ ok ] .rodata unchanged
+[ ok ] kernel write to .text faults
+[ ok ] kernel execute from .data faults
+[ ok ] kernel stack guard page is unmapped
+[ ok ] frame alloc_contig(8)
+[ ok ] frame memory read/write
+[ ok ] frame free
+[ ok ] frame double free rejected
+[ ok ] frame count restored
+[ ok ] kernel heap: Box and Vec
+[ ok ] sleep(30) wakes after 30 ticks
+[ ok ] 30 ticks take at least 29 timer periods
+[ ok ] 3 non-yielding workers are all preempted in
+[ ok ] round-robin gives each worker >= 5 of 30 ticks
+[ ok ] priority 1 thread starves while priority 5 runs
+[ ok ] priority 7 sleeper wakes on time
+[ ok ] workers return and exit
+[ ok ] low priority thread runs once higher ones are gone
+[ ok ] low priority thread exits
+[ ok ] 16 unpinned threads finish
+[ ok ] threads ran on every online CPU
+[ ok ] kernel lock makes shared updates exact
+[ ok ] 100 thread lifetimes leak no frames
+init: pid 265, 4 cpu(s), 1024 MiB RAM
+[ ok ] user: map 64 pages
+[ ok ] user: new memory is zeroed
+[ ok ] user: mapped memory holds data
+[ ok ] user: free page count went down
+[ ok ] user: oversized map refused
+[ ok ] user: write rejects kernel, null and wild pointers
+[ ok ] user: kernel will not write into read-only user memory
+[ ok ] user: unknown call rejected
+[ ok ] user: bad handle rejected
+boot count: 1
+[ ok ] user: open boot counter
+[ ok ] user: create file
+[ ok ] user: write file
+[ ok ] user: read it back
+[ ok ] user: end of file
+[ ok ] user: read-only handle cannot write
+[ ok ] user: list shows the file
+[ ok ] user: remove file
+[ ok ] user: removed file is gone
+[ ok ] user: child exit status
+[ ok ] user: kernel memory read kills the child
+[ ok ] user: code write kills the child
+[ ok ] user: stack execute kills the child
+[ ok ] user: privileged instruction kills the child
+[ ok ] user: stack overflow kills the child
+[ ok ] user: null dereference kills the child
+[ ok ] user: constant write kills the child
+[ ok ] user: missing program
+[ ok ] user: non-program refused
+[ ok ] user: cannot wait for a stranger
+[ ok ] user: child given a read-only filesystem cannot create
+[ ok ] user: 12 busy processes all finish
+[ ok ] user: start server with a receive-only handle
+[ ok ] user: 50 request/reply round trips with capability transfer
+[ ok ] user: server exits cleanly
+[ ok ] user: receive with no possible sender fails
+[ ok ] user: a transferred handle cannot gain rights
+init: 36 passed, 0 failed
+[ ok ] init and its user-space tests succeed
+init: pid 6153, 4 cpu(s), 1024 MiB RAM
+[ ok ] user: map 64 pages
+[ ok ] user: new memory is zeroed
+[ ok ] user: mapped memory holds data
+[ ok ] user: free page count went down
+[ ok ] user: oversized map refused
+[ ok ] user: write rejects kernel, null and wild pointers
+[ ok ] user: kernel will not write into read-only user memory
+[ ok ] user: unknown call rejected
+[ ok ] user: bad handle rejected
+boot count: 2
+[ ok ] user: open boot counter
+[ ok ] user: create file
+[ ok ] user: write file
+[ ok ] user: read it back
+[ ok ] user: end of file
+[ ok ] user: read-only handle cannot write
+[ ok ] user: list shows the file
+[ ok ] user: remove file
+[ ok ] user: removed file is gone
+[ ok ] user: child exit status
+[ ok ] user: kernel memory read kills the child
+[ ok ] user: code write kills the child
+[ ok ] user: stack execute kills the child
+[ ok ] user: privileged instruction kills the child
+[ ok ] user: stack overflow kills the child
+[ ok ] user: null dereference kills the child
+[ ok ] user: constant write kills the child
+[ ok ] user: missing program
+[ ok ] user: non-program refused
+[ ok ] user: cannot wait for a stranger
+[ ok ] user: child given a read-only filesystem cannot create
+[ ok ] user: 12 busy processes all finish
+[ ok ] user: start server with a receive-only handle
+[ ok ] user: 50 request/reply round trips with capability transfer
+[ ok ] user: server exits cleanly
+[ ok ] user: receive with no possible sender fails
+[ ok ] user: a transferred handle cannot gain rights
+init: 36 passed, 0 failed
+[ ok ] they succeed a second time
+[ ok ] processes, pages and tables are all reclaimed
+[ ok ] filesystem still has space
+[ ok ] PSCI_VERSION reports >= 1.0
+-- done: 30 passed, 0 failed --
+NEBULA-MOBILE SELFTEST: PASS

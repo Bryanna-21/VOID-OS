@@ -1,0 +1,28 @@
+[package]
+name = "nebula-mobile"
+version = "0.2.0"
+edition = "2024"
+license = "Apache-2.0"
+description = "Nebula Mobile: AArch64 and ARMv7-A kernel (QEMU virt verified)"
+build = "build.rs"
+
+[lib]
+name = "nebula_core"
+path = "src/lib.rs"
+
+[[bin]]
+name = "nebula-mobile"
+path = "src/main.rs"
+test = false
+bench = false
+
+[profile.dev]
+panic = "abort"
+opt-level = 1
+
+[profile.release]
+panic = "abort"
+opt-level = 2
+lto = true
+codegen-units = 1
+debug = 1

@@ -1,0 +1,60 @@
+//! The system call ABI, shared by the kernel and user programs (`svc #0`).
+//! Number in x8 (AArch64) / r7 (ARMv7), arguments in x0..x3 / r0..r3, result in x0 / r0.
+//! Results are `isize`: negative values are the `E_*` errors.
+
+pub const SYS_YIELD: usize = 1;
+pub const SYS_SLEEP: usize = 2; // ticks
+pub const SYS_EXIT: usize = 3; // code
+pub const SYS_TICKS: usize = 4; // -> ticks since boot (low bits)
+pub const SYS_WRITE: usize = 5; // ptr, len(1..=MAX_IO) -> len        (console)
+pub const SYS_CONSOLE_READ: usize = 6; // ptr, len -> bytes read, may be 0
+pub const SYS_SPAWN: usize = 7; // fs, name, namelen, (give_handle | arg << 16) -> pid
+pub const SYS_WAIT: usize = 8; // pid -> exit status (see STATUS_*)
+pub const SYS_MAP: usize = 9; // pages -> address of new zeroed memory
+pub const SYS_EP_CREATE: usize = 10; // -> handle with all rights
+pub const SYS_SEND: usize = 11; // handle, ptr(MSG_BYTES), handle_to_transfer|NO_HANDLE, rights
+pub const SYS_RECV: usize = 12; // handle, ptr(MSG_BYTES) -> transferred handle | NO_HANDLE
+pub const SYS_CLOSE: usize = 13; // handle
+pub const SYS_OPEN: usize = 14; // fs, name, namelen, flags -> file handle
+pub const SYS_READ: usize = 15; // file, ptr, len -> bytes read
+pub const SYS_FWRITE: usize = 16; // file, ptr, len -> bytes written
+pub const SYS_SEEK: usize = 17; // file, offset
+pub const SYS_REMOVE: usize = 18; // fs, name, namelen
+pub const SYS_LIST: usize = 19; // fs, index, ptr(NAME_MAX) -> name length
+pub const SYS_INFO: usize = 20; // INFO_* -> value
+
+pub const E_INVAL: isize = -1; // bad argument or unknown call
+pub const E_FAULT: isize = -2; // bad user pointer
+pub const E_BADH: isize = -3; // no such handle, or wrong kind
+pub const E_PERM: isize = -4; // handle lacks the right
+pub const E_NOMEM: isize = -5;
+pub const E_NOENT: isize = -6;
+pub const E_NOSPC: isize = -7;
+pub const E_AGAIN: isize = -8;
+pub const E_EXEC: isize = -9; // not a loadable program
+pub const E_PEER: isize = -10; // nobody can ever complete the operation
+pub const E_IO: isize = -11;
+
+pub const RIGHT_READ: u32 = 1; // receive / read
+pub const RIGHT_WRITE: u32 = 2; // send / write / remove
+pub const RIGHT_GRANT: u32 = 4; // may be passed to another process
+pub const NO_HANDLE: usize = 0xffff;
+/// Every program started with the filesystem (init, or a child given it) holds it here.
+pub const BOOT_HANDLE: usize = 0;
+
+pub const OPEN_CREATE: usize = 1;
+pub const OPEN_WRITE: usize = 2;
+pub const OPEN_TRUNC: usize = 4;
+
+pub const MSG_BYTES: usize = 64;
+pub const MAX_IO: usize = 4096;
+pub const NAME_MAX: usize = 56;
+
+/// Exit status: `STATUS_FAULT | kind` if the process was killed, else its exit code.
+pub const STATUS_FAULT: usize = 1 << 24;
+
+pub const INFO_PID: usize = 0;
+pub const INFO_CPU: usize = 1;
+pub const INFO_NCPU: usize = 2;
+pub const INFO_FREE_PAGES: usize = 3;
+pub const INFO_RAM_MIB: usize = 4;
