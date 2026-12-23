@@ -1,0 +1,42 @@
+name: CI
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Format, lint, host tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - run: bash scripts/setup-ci.sh
+      - run: bash scripts/check.sh
+
+  qemu:
+    name: Boot (${{ matrix.arch }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [aarch64, armv7]
+    steps:
+      - uses: actions/checkout@v7
+      - run: bash scripts/setup-ci.sh
+      - run: bash build.sh ${{ matrix.arch }}
+      - name: Kernel self-test
+        run: bash run.sh ${{ matrix.arch }}
+      - name: Bootloader tests
+        run: bash tools/boot-test.sh ${{ matrix.arch }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: nebula-${{ matrix.arch }}
+          path: dist/${{ matrix.arch }}/
+          if-no-files-found: error

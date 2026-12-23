@@ -1,5 +1,6 @@
 use core::alloc::Layout;
 use nebula_core::abi::*;
+use nebula_core::bootfmt::*;
 use nebula_core::cap::{self, Cap, Object, Table};
 use nebula_core::elf::{self, ElfError};
 use nebula_core::fdt::{self, FdtError, GicKind, PsciConduit};
@@ -10,6 +11,7 @@ use nebula_core::ipc::{self, Endpoints, Message};
 use nebula_core::pt::{self, Kind};
 use nebula_core::sched::MAX_THREADS;
 use nebula_core::sched::{MAX_CPUS, Scheduler, State};
+use nebula_core::sha256;
 
 const A: &[u8] = include_bytes!("virt-gicv2.dtb");
 const B: &[u8] = include_bytes!("virt-gicv2-1g-4cpu.dtb");
@@ -505,4 +507,106 @@ fn armv7_descriptors_match_architecture_bits() {
         let (ap, xn, _) = nebula_core::pt32::policy(k);
         assert!(ap & 0b100 != 0 || xn, "{k:?} is writable and executable");
     }
+}
+
+#[test]
+fn sha256_known_answers() {
+    let hex = |d: &[u8]| {
+        sha256::digest(d)
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect::<String>()
+    };
+    assert_eq!(
+        hex(b""),
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    );
+    assert_eq!(
+        hex(b"abc"),
+        "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+    );
+    assert_eq!(
+        hex(b"abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"),
+        "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1"
+    );
+    assert_eq!(
+        hex(&[b'a'; 1_000_000]),
+        "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0"
+    );
+}
+
+struct BootDisk(std::collections::HashMap<u64, [u8; 512]>);
+impl Sectors for BootDisk {
+    fn read(&mut self, n: u64, b: &mut [u8; 512]) -> bool {
+        *b = self.0.get(&n).copied().unwrap_or([0; 512]);
+        true
+    }
+    fn write(&mut self, n: u64, b: &[u8; 512]) -> bool {
+        self.0.insert(n, *b);
+        true
+    }
+}
+
+fn slot(priority: u8, tries: u8, successful: bool) -> Slot {
+    Slot {
+        priority,
+        tries,
+        successful,
+    }
+}
+
+#[test]
+fn boot_slots_try_then_fall_back() {
+    let mut c = Control {
+        sequence: 0,
+        slots: [slot(1, 0, true), slot(2, 3, false)],
+        last: 0,
+    };
+    for _ in 0..3 {
+        assert_eq!(c.choose(), Some(1), "the new slot gets three attempts");
+    }
+    assert_eq!(c.choose(), Some(0), "then the old good one");
+    assert!(!c.mark_successful(), "already good");
+    c.disable(0);
+    assert_eq!(c.choose(), None);
+}
+
+#[test]
+fn boot_control_survives_a_torn_write() {
+    let mut d = BootDisk(Default::default());
+    let mut c = Control {
+        sequence: 0,
+        slots: [slot(1, 3, false), slot(0, 0, false)],
+        last: 0,
+    };
+    assert!(c.store(&mut d) && c.choose() == Some(0) && c.mark_successful() && c.store(&mut d));
+    assert_eq!(Control::load(&mut d), Some(c));
+    d.0.get_mut(&(1 + (c.sequence % 2) as u64)).unwrap()[9] ^= 1;
+    let old = Control::load(&mut d).unwrap();
+    assert_eq!(old.sequence, c.sequence - 1);
+}
+
+#[test]
+fn boot_image_is_verified() {
+    let mut d = BootDisk(Default::default());
+    let image: Vec<u8> = (0..1500u32).map(|i| i as u8).collect();
+    let h = ImageHeader {
+        arch: ARCH_AARCH64,
+        size: image.len() as u32,
+        sha256: sha256::digest(&image),
+    };
+    d.write(slot_start(1), &h.encode());
+    for (i, c) in image.chunks(512).enumerate() {
+        let mut b = [0; 512];
+        b[..c.len()].copy_from_slice(c);
+        d.write(slot_start(1) + 1 + i as u64, &b);
+    }
+    let mut out = vec![0; 4096];
+    assert_eq!(load_slot(&mut d, 1, ARCH_AARCH64, &mut out), Some(1500));
+    assert_eq!(&out[..1500], &image[..]);
+    assert_eq!(load_slot(&mut d, 1, ARCH_ARMV7, &mut out), None);
+    assert_eq!(load_slot(&mut d, 0, ARCH_AARCH64, &mut out), None);
+    assert_eq!(load_slot(&mut d, 1, ARCH_AARCH64, &mut out[..1000]), None);
+    d.0.get_mut(&(slot_start(1) + 2)).unwrap()[0] ^= 1;
+    assert_eq!(load_slot(&mut d, 1, ARCH_AARCH64, &mut out), None);
 }

@@ -1,44 +1,26 @@
-# Verification report (22 December 2026)
+# Verification report (23 December 2026)
 
-Everything below ran in QEMU 8.2.2 with rustc 1.97.0. **Nothing was run on physical
-hardware.**
-
-## Results
+Run in QEMU 8.2.2 with rustc 1.97.0. **Nothing was run on physical hardware, and the
+GitHub workflows have not yet run on GitHub.**
 
 | Check | Result | Log |
 |---|---|---|
-| Host unit tests (parser incl. every truncation and 20,000 bit-flipped inputs, allocator, page encodings, scheduler, pointer checks) | 17 of 17 pass | `logs/host-tests.log` |
-| On-boot self-test, AArch64 | 31 of 31 pass | `logs/boot-aarch64.log` |
-| On-boot self-test, ARMv7-A | 31 of 31 pass | `logs/boot-armv7.log` |
-| Matrix: 13 configurations, 3 rounds each | 39 of 39 pass | `logs/matrix.log` |
-| GICv3 machine | refused with a clear message, as intended | `logs/gicv3-refusal.log` |
-| clippy `-D warnings` (host and both targets), rustfmt | clean | not logged |
+| Host tests | 28 of 28 pass | `logs/host-tests.log` |
+| On-boot self-test, AArch64 and ARMv7-A | 30 of 30 pass each | `logs/boot-*.log` |
+| Bootloader scenarios, AArch64 and ARMv7-A | 18 of 18 pass each | `logs/bootloader-*.log` |
+| Matrix: 17 configurations, 3 rounds | 51 of 51 pass | `logs/matrix.log` |
+| `scripts/check.sh` (rustfmt, clippy `-D warnings`, no outside crates) | passes | not logged |
+| Workflow files with `actionlint` | no findings | not logged |
 
-The matrix covers Cortex-A53, A57, A72, A7 and A15; 64 MiB to 2 GiB of RAM; 1, 4 and 8
-CPUs (only one is used); and entry from EL2/HYP.
+## Bootloader scenarios
 
-## Do the tests catch bugs?
+Boots slot A; marks it good; three tries for a hanging update, then fallback; a good
+update; a damaged image; both slots damaged; a second data disk attached in either order.
 
-Faults were injected into a scratch copy to see whether the self-test notices. These runs
-were made before the final lint and formatting pass.
-
-| Injected fault | Caught |
-|---|---|
-| Read-only data mapped writable (AArch64, ARMv7) | yes |
-| A process can see other processes' stacks (AArch64, ARMv7) | yes |
-| User pointer check removed (both) | yes |
-| Dead threads' stacks never freed (both) | yes |
-| ARMv7 data marked executable in the page table | no test failed: `SCTLR.WXN` still forces writable memory non-executable, so the protection held |
-
-## Bugs found and fixed during development
-
-1. A bare ELF got no device tree from the loader; an arm64 `Image` header was added.
-2. The first build could use FP/SIMD registers that context switches did not save. The
-   kernel is now soft-float on both architectures and FP/SIMD traps.
-3. Exited threads leaked their 16 KiB kernel stacks.
+The second-disk case found a real bug: a reused virtio queue page made the loader miss the
+boot disk. It is fixed, and the test fails without the fix.
 
 ## Not verified
 
-Real hardware, cache behaviour (QEMU does not model it), interrupt storms, long-running
-stability, memory exhaustion under load, hostile firmware or device trees beyond the
-parser tests, and any security review by someone other than the author.
+Real hardware, cache behaviour, signatures (not implemented), long-running stability,
+and any review by someone other than the author.

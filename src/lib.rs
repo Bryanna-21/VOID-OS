@@ -2,6 +2,7 @@
 #![cfg_attr(not(test), no_std)]
 
 pub mod abi;
+pub mod bootfmt;
 pub mod cap;
 pub mod elf;
 pub mod fdt;
@@ -12,3 +13,4 @@ pub mod ipc;
 pub mod pt;
 pub mod pt32;
 pub mod sched;
+pub mod sha256;

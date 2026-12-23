@@ -22,12 +22,18 @@ build() { # name target image
     -Zbuild-std=core,alloc,compiler_builtins "${STD[@]}"
   cp "target/$2/release/nebula-mobile" "dist/$1/nebula-mobile.elf"
   "$OBJCOPY" -O binary "dist/$1/nebula-mobile.elf" "dist/$1/$3"
-  echo "built dist/$1/$3"
+  # 3. the bootloader
+  cargo build --release --manifest-path boot/Cargo.toml --target-dir target/boot \
+    --target "$2" -Zbuild-std=core,compiler_builtins "${STD[@]}"
+  "$OBJCOPY" -O binary "target/boot/$2/release/nebula-boot" "dist/$1/Boot"
+  echo "built dist/$1/$3 and dist/$1/Boot"
 }
 
+a64() { build aarch64 aarch64-unknown-none-softfloat Image; }
+a32() { build armv7 armv7a-none-eabi zImage; }
 case "${1:-all}" in
-  aarch64) build aarch64 aarch64-unknown-none-softfloat Image ;;
-  armv7)   build armv7 armv7a-none-eabi zImage ;;
-  all)     "$0" aarch64; "$0" armv7 ;;
+  aarch64) a64 ;;
+  armv7)   a32 ;;
+  all)     a64; a32 ;;
   *) echo "usage: $0 [aarch64|armv7|all]" >&2; exit 2 ;;
 esac

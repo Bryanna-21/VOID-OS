@@ -1,0 +1,40 @@
+# Push a tag such as v0.3.0 to build, test and publish a release.
+name: Release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - run: bash scripts/setup-ci.sh
+      - run: bash scripts/check.sh
+      - run: bash build.sh
+      - name: Test what will be shipped
+        run: |
+          for a in aarch64 armv7; do
+            bash run.sh "$a"
+            bash tools/boot-test.sh "$a"
+          done
+      - name: Package
+        run: |
+          mkdir release
+          cp dist/aarch64/Image release/nebula-kernel-aarch64
+          cp dist/aarch64/Boot release/nebula-boot-aarch64
+          cp dist/armv7/zImage release/nebula-kernel-armv7
+          cp dist/armv7/Boot release/nebula-boot-armv7
+          cp tools/mkboot.py LICENSE release/
+          (cd release && sha256sum * > SHA256SUMS)
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release create "$GITHUB_REF_NAME" release/* --verify-tag --generate-notes
+          --notes "Verified in QEMU only; not tested on a phone."

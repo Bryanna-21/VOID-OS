@@ -1,15 +1,13 @@
-# Merging 0.2.0 into 0.1.0
+# Adding the bootloader and workflows
 
-This archive holds only the new and changed files. From the folder that contains
-`nebula-mobile/` (your unzipped 0.1.0):
+The zip holds only new and changed files, with paths from the repository root. From the
+folder of your clone:
 
-    unzip -o nebula-mobile-0.2.0-overlay.zip
-
-Using git, commit 0.1.0 first and unzip on a new branch so you can review the difference.
-
-These 0.1.0 files are no longer used. They do no harm if left, and you can delete them:
-
-- src/uaccess.rs
-- src/arch/a64_user.S
-- src/arch/a32_user.S
-- logs/gicv3-refusal.log
+```sh
+git switch -c bootloader
+unzip -o /c/Users/bryan/Downloads/void-os-bootloader-workflows.zip
+git add -A
+git update-index --chmod=+x scripts/check.sh scripts/setup-ci.sh tools/boot-test.sh tools/mkboot.py
+git commit -m "Add Nebula Boot and CI workflows"
+git push -u origin bootloader
+```
