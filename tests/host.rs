@@ -588,12 +588,14 @@ fn boot_control_survives_a_torn_write() {
 
 #[test]
 fn boot_image_is_verified() {
+    use nebula_core::bootfmt::LoadError::{BadSignature, Damaged};
     let mut d = BootDisk(Default::default());
     let image: Vec<u8> = (0..1500u32).map(|i| i as u8).collect();
     let h = ImageHeader {
         arch: ARCH_AARCH64,
         size: image.len() as u32,
         sha256: sha256::digest(&image),
+        signature: [0; 64],
     };
     d.write(slot_start(1), &h.encode());
     for (i, c) in image.chunks(512).enumerate() {
@@ -602,11 +604,74 @@ fn boot_image_is_verified() {
         d.write(slot_start(1) + 1 + i as u64, &b);
     }
     let mut out = vec![0; 4096];
-    assert_eq!(load_slot(&mut d, 1, ARCH_AARCH64, &mut out), Some(1500));
+    // An unsigned image is refused as soon as a key is demanded.
+    let key = [7; 32];
+    assert_eq!(
+        load_slot(&mut d, 1, ARCH_AARCH64, Some(&key), &mut out),
+        Err(BadSignature)
+    );
+    assert_eq!(load_slot(&mut d, 1, ARCH_AARCH64, None, &mut out), Ok(1500));
     assert_eq!(&out[..1500], &image[..]);
-    assert_eq!(load_slot(&mut d, 1, ARCH_ARMV7, &mut out), None);
-    assert_eq!(load_slot(&mut d, 0, ARCH_AARCH64, &mut out), None);
-    assert_eq!(load_slot(&mut d, 1, ARCH_AARCH64, &mut out[..1000]), None);
+    assert_eq!(
+        load_slot(&mut d, 1, ARCH_ARMV7, None, &mut out),
+        Err(Damaged)
+    );
+    assert_eq!(
+        load_slot(&mut d, 0, ARCH_AARCH64, None, &mut out),
+        Err(Damaged)
+    );
+    assert_eq!(
+        load_slot(&mut d, 1, ARCH_AARCH64, None, &mut out[..1000]),
+        Err(Damaged)
+    );
     d.0.get_mut(&(slot_start(1) + 2)).unwrap()[0] ^= 1;
-    assert_eq!(load_slot(&mut d, 1, ARCH_AARCH64, &mut out), None);
+    assert_eq!(
+        load_slot(&mut d, 1, ARCH_AARCH64, None, &mut out),
+        Err(Damaged)
+    );
+}
+
+fn unhex(s: &str) -> Vec<u8> {
+    if s == "-" {
+        return Vec::new();
+    }
+    (0..s.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap())
+        .collect()
+}
+
+#[test]
+fn sha512_matches_reference() {
+    for line in include_str!("data/sha512.txt").lines().skip(1) {
+        let (n, hex) = line.split_once(' ').unwrap();
+        let data: Vec<u8> = (0..n.parse::<usize>().unwrap())
+            .map(|i| (i % 251) as u8)
+            .collect();
+        let want = unhex(hex);
+        assert_eq!(nebula_core::sha512::digest(&[&data])[..], want[..], "{n}");
+        // Split into uneven parts: the result must not depend on the boundaries.
+        let (a, b) = data.split_at(data.len() / 3);
+        assert_eq!(nebula_core::sha512::digest(&[a, b])[..], want[..], "{n}");
+    }
+}
+
+#[test]
+fn ed25519_matches_wycheproof_and_openssl() {
+    let (mut good, mut bad) = (0, 0);
+    for line in include_str!("data/ed25519.txt").lines() {
+        if line.starts_with('#') {
+            continue;
+        }
+        let f: Vec<&str> = line.split(' ').collect();
+        let (key, msg, sig) = (unhex(f[0]), unhex(f[1]), unhex(f[2]));
+        // A signature of the wrong length cannot even be passed in.
+        let got = match (<[u8; 32]>::try_from(key), <[u8; 64]>::try_from(sig)) {
+            (Ok(k), Ok(s)) => nebula_core::ed25519::verify(&k, &msg, &s),
+            _ => false,
+        };
+        assert_eq!(got, f[3] == "1", "{line}");
+        if got { good += 1 } else { bad += 1 }
+    }
+    assert!(good > 150 && bad > 150, "{good} {bad}");
 }

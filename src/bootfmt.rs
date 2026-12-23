@@ -4,7 +4,10 @@
 //! sector 0: superblock | sectors 1 and 2: two copies of the boot control block
 //! slot A from sector 2048, slot B from sector 18432; each 8 MiB: one header sector, then
 //! the image.
-use crate::sha256;
+//!
+//! The header holds an Ed25519 signature (all zero if unsigned) over
+//! `"NEBULA-IMAGE-V1" || arch || size || sha256(image)`, integers little-endian.
+use crate::{ed25519, sha256};
 
 pub const SECTOR: usize = 512;
 pub const SLOTS: usize = 2;
@@ -150,6 +153,7 @@ pub struct ImageHeader {
     pub arch: u32,
     pub size: u32,
     pub sha256: [u8; 32],
+    pub signature: [u8; 64],
 }
 
 impl ImageHeader {
@@ -160,6 +164,7 @@ impl ImageHeader {
         put32(&mut b, 8, self.arch);
         put32(&mut b, 12, self.size);
         b[16..48].copy_from_slice(&self.sha256);
+        b[48..112].copy_from_slice(&self.signature);
         b
     }
 
@@ -169,6 +174,7 @@ impl ImageHeader {
             arch: get32(b, 8),
             size: get32(b, 12),
             sha256: b[16..48].try_into().ok()?,
+            signature: b[48..112].try_into().ok()?,
         };
         (b.starts_with(IMAGE)
             && get32(b, 4) == VERSION
@@ -177,22 +183,58 @@ impl ImageHeader {
             && h.size as usize <= MAX_IMAGE)
             .then_some(h)
     }
+
+    /// What the signature covers.
+    pub fn signed_message(&self) -> [u8; 55] {
+        let mut m = [0; 55];
+        m[..15].copy_from_slice(b"NEBULA-IMAGE-V1");
+        put32(&mut m, 15, self.arch);
+        put32(&mut m, 19, self.size);
+        m[23..].copy_from_slice(&self.sha256);
+        m
+    }
 }
 
-/// Read the image of `slot` into `out`; returns its length once the hash matches.
-pub fn load_slot(d: &mut impl Sectors, slot: usize, arch: u32, out: &mut [u8]) -> Option<usize> {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LoadError {
+    /// Unreadable, wrong architecture or size, or the hash does not match.
+    Damaged,
+    /// A key is required and the image is not signed by it.
+    BadSignature,
+}
+
+/// Read the image of `slot` into `out`; returns its length once the hash matches and,
+/// if `key` is given, the signature does too.
+pub fn load_slot(
+    d: &mut impl Sectors,
+    slot: usize,
+    arch: u32,
+    key: Option<&[u8; 32]>,
+    out: &mut [u8],
+) -> Result<usize, LoadError> {
+    use LoadError::{BadSignature, Damaged};
     let mut b = [0u8; SECTOR];
     if !d.read(slot_start(slot), &mut b) {
-        return None;
+        return Err(Damaged);
     }
-    let h = ImageHeader::decode(&b, arch)?;
+    let h = ImageHeader::decode(&b, arch).ok_or(Damaged)?;
+    // Checked before the image is read: the signature covers the header's hash.
+    if let Some(key) = key
+        && !ed25519::verify(key, &h.signed_message(), &h.signature)
+    {
+        return Err(BadSignature);
+    }
     let size = h.size as usize;
-    let out = out.get_mut(..size)?;
+    let out = out.get_mut(..size).ok_or(Damaged)?;
     for (i, chunk) in out.chunks_mut(SECTOR).enumerate() {
         if !d.read(slot_start(slot) + 1 + i as u64, &mut b) {
-            return None;
+            return Err(Damaged);
         }
         chunk.copy_from_slice(&b[..chunk.len()]);
     }
-    (sha256::digest(out) == h.sha256).then_some(size)
+    if sha256::digest(out) == h.sha256 {
+        Ok(size)
+    } else {
+        Err(Damaged)
+    }
 }

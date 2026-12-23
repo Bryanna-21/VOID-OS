@@ -1,13 +1,13 @@
-# Adding the bootloader and workflows
+# Adding signed boot and clearer CI
 
-The zip holds only new and changed files, with paths from the repository root. From the
-folder of your clone:
+The zip holds only new and changed files, with paths from the repository root. On your
+`bootloader` branch:
 
 ```sh
-git switch -c bootloader
-unzip -o /c/Users/bryan/Downloads/void-os-bootloader-workflows.zip
+git switch bootloader
+unzip -o /c/Users/bryan/Downloads/void-os-update-2.zip
 git add -A
-git update-index --chmod=+x scripts/check.sh scripts/setup-ci.sh tools/boot-test.sh tools/mkboot.py
-git commit -m "Add Nebula Boot and CI workflows"
-git push -u origin bootloader
+git update-index --chmod=+x scripts/ci-run.sh
+git commit -m "Signed boot images, slow-runner fixes, CI error annotations"
+git push
 ```

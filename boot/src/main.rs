@@ -15,6 +15,8 @@ mod board;
 #[allow(dead_code)]
 #[path = "../../src/bootfmt.rs"]
 mod bootfmt;
+#[path = "../../src/ed25519.rs"]
+mod ed25519;
 #[cfg(target_os = "none")]
 #[allow(dead_code)]
 #[path = "../../src/fdt.rs"]
@@ -22,6 +24,8 @@ mod fdt;
 #[cfg(target_os = "none")]
 #[path = "../../src/sha256.rs"]
 mod sha256;
+#[path = "../../src/sha512.rs"]
+mod sha512;
 #[cfg(target_os = "none")]
 #[allow(dead_code)]
 #[path = "../../src/virtio_blk.rs"]
@@ -29,7 +33,7 @@ mod virtio_blk;
 
 #[cfg(target_os = "none")]
 mod loader {
-    use crate::bootfmt::{self, Control};
+    use crate::bootfmt::{self, Control, LoadError};
     use crate::{board, fdt};
     use core::fmt::Write;
 
@@ -185,6 +189,31 @@ handoff:                            // r0 = entry, r1 = device tree
         ($($a:tt)*) => { let _ = writeln!(Console, $($a)*); };
     }
 
+    /// The key images must be signed with, fixed when the loader is built.
+    const KEY: Option<[u8; 32]> = match option_env!("NEBULA_BOOT_PUBKEY") {
+        Some(hex) if !hex.is_empty() => Some(parse_key(hex.as_bytes())),
+        _ => None,
+    };
+
+    /// A malformed key stops the build: it must never silently mean "no key".
+    const fn parse_key(hex: &[u8]) -> [u8; 32] {
+        const fn nibble(c: u8) -> u8 {
+            match c {
+                b'0'..=b'9' => c - b'0',
+                b'a'..=b'f' => c - b'a' + 10,
+                _ => panic!("NEBULA_BOOT_PUBKEY must be lower-case hex"),
+            }
+        }
+        assert!(hex.len() == 64, "NEBULA_BOOT_PUBKEY must be 64 hex digits");
+        let mut key = [0; 32];
+        let mut i = 0;
+        while i < 32 {
+            key[i] = nibble(hex[2 * i]) << 4 | nibble(hex[2 * i + 1]);
+            i += 1;
+        }
+        key
+    }
+
     fn device_tree(ptr: usize) -> Option<fdt::BootInfo> {
         if !ptr.is_multiple_of(4) || !(0x4000_0000..0x8000_0000).contains(&ptr) {
             return None;
@@ -206,6 +235,9 @@ handoff:                            // r0 = entry, r1 = device tree
         };
         board::set_uart(&info);
         say!("Nebula Boot {}", env!("CARGO_PKG_VERSION"));
+        if KEY.is_none() {
+            say!("boot: built without a key, signatures are NOT checked");
+        }
         let fail = |why: &str| -> ! {
             say!("boot: {why}");
             board::poweroff(info.psci)
@@ -216,6 +248,13 @@ handoff:                            // r0 = entry, r1 = device tree
         let (lo, hi) = (board::KERNEL_LOAD, board::KERNEL_LOAD + room);
         if dtb < hi && dtb + info.total_size as usize > lo {
             fail("device tree is where the kernel must go");
+        }
+        let reserved = &info.reserved[..info.reserved_count];
+        if reserved
+            .iter()
+            .any(|&(a, s)| a < hi as u64 && a.saturating_add(s) > lo as u64)
+        {
+            fail("reserved memory is where the kernel must go");
         }
         let Some(mut disk) = board::find_disk(&info) else {
             fail("no boot disk");
@@ -233,14 +272,19 @@ handoff:                            // r0 = entry, r1 = device tree
             if !control.store(&mut disk) {
                 fail("cannot write the boot disk");
             }
-            match bootfmt::load_slot(&mut disk, slot, ARCH, target) {
-                Some(n) => {
-                    say!("boot: slot {name}, {n} bytes, sha256 ok");
+            match bootfmt::load_slot(&mut disk, slot, ARCH, KEY.as_ref(), target) {
+                Ok(n) => {
+                    let how = if KEY.is_some() { "signature" } else { "sha256" };
+                    say!("boot: slot {name}, {n} bytes, {how} ok");
                     // SAFETY: a verified kernel image is at its load address.
                     unsafe { handoff(board::KERNEL_LOAD, dtb) }
                 }
-                None => {
-                    say!("boot: slot {name} is damaged, disabling it");
+                Err(e) => {
+                    let why = match e {
+                        LoadError::Damaged => "is damaged",
+                        LoadError::BadSignature => "is not signed with our key",
+                    };
+                    say!("boot: slot {name} {why}, disabling it");
                     control.disable(slot);
                     control.store(&mut disk);
                 }

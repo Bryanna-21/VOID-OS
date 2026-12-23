@@ -16,8 +16,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
-      - run: bash scripts/setup-ci.sh
-      - run: bash scripts/check.sh
+      - run: bash scripts/ci-run.sh "Install tools" bash scripts/setup-ci.sh
+      - run: bash scripts/ci-run.sh "Checks" bash scripts/check.sh
 
   qemu:
     name: Boot (${{ matrix.arch }})
@@ -29,12 +29,12 @@ jobs:
         arch: [aarch64, armv7]
     steps:
       - uses: actions/checkout@v7
-      - run: bash scripts/setup-ci.sh
-      - run: bash build.sh ${{ matrix.arch }}
+      - run: bash scripts/ci-run.sh "Install tools" bash scripts/setup-ci.sh
+      - run: bash scripts/ci-run.sh "Build ${{ matrix.arch }}" bash build.sh ${{ matrix.arch }}
       - name: Kernel self-test
-        run: bash run.sh ${{ matrix.arch }}
+        run: bash scripts/ci-run.sh "Kernel self-test ${{ matrix.arch }}" bash run.sh ${{ matrix.arch }}
       - name: Bootloader tests
-        run: bash tools/boot-test.sh ${{ matrix.arch }}
+        run: bash scripts/ci-run.sh "Bootloader tests ${{ matrix.arch }}" bash tools/boot-test.sh ${{ matrix.arch }}
       - uses: actions/upload-artifact@v7
         with:
           name: nebula-${{ matrix.arch }}

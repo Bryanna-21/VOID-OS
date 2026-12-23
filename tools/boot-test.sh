@@ -14,11 +14,24 @@ work="$(mktemp -d)"
 disk="$work/boot.img"
 failed=0
 
-boot() { # seconds
-  timeout "$1" "${q[@]}" -machine virt,gic-version=2 -m 1G -smp 4 -display none -monitor none \
+# Run until QEMU powers off or, for a kernel that never will, until `until` is printed.
+# Limits are generous because shared CI machines are slow.
+run_qemu() { # until, qemu drive arguments...
+  local until="$1" pid i; shift
+  : > "$work/log"
+  timeout 180 "${q[@]}" -machine virt,gic-version=2 -m 1G -smp 4 -display none -monitor none \
     -nic none -serial "file:$work/log" -kernel "$loader" -append selftest \
-    -global virtio-mmio.force-legacy=false \
-    -drive "file=$disk,format=raw,if=none,id=b0" -device virtio-blk-device,drive=b0 >/dev/null 2>&1
+    -global virtio-mmio.force-legacy=false "$@" >/dev/null 2>&1 &
+  pid=$!
+  for ((i = 0; i < 1800; i++)); do
+    kill -0 "$pid" 2>/dev/null || break
+    if [[ -n "$until" ]] && grep -aq -- "$until" "$work/log"; then kill "$pid" 2>/dev/null; break; fi
+    sleep 0.1
+  done
+  wait "$pid" 2>/dev/null
+}
+boot() { # [until]
+  run_qemu "${1:-}" -drive "file=$disk,format=raw,if=none,id=b0" -device virtio-blk-device,drive=b0
 }
 expect() { # description pattern
   if grep -aq -- "$2" "$work/log"; then echo "PASS $1"; else
@@ -37,7 +50,7 @@ PY
 }
 
 python3 tools/mkboot.py create "$disk" --arch "$arch" "$kernel"
-boot 90
+boot
 expect "loader starts slot A" "boot: slot A, .* sha256 ok"
 expect "kernel passes its self-test when started by the loader" "SELFTEST: PASS"
 expect "kernel marks the slot good" "slot A marked good"
@@ -47,24 +60,24 @@ status; expect "success is recorded on disk" "slot A: priority=1 tries=0 success
 printf "$loop" > "$work/hang.bin"
 python3 tools/mkboot.py update "$disk" --arch "$arch" "$work/hang.bin" >/dev/null
 for n in 1 2 3; do
-  boot 4
+  boot "boot: slot B, .* ok"
   expect "hanging update, attempt $n uses slot B" "boot: slot B"
 done
-boot 90
+boot
 expect "after three failures the loader returns to slot A" "boot: slot A"
 expect "and the system works" "SELFTEST: PASS"
 
 # A good update, then damage it.
 python3 tools/mkboot.py update "$disk" --arch "$arch" "$kernel" >/dev/null
-boot 90
+boot
 expect "good update boots from slot B" "boot: slot B"
 expect "and is marked good" "slot B marked good"
 damage 1
-boot 90
+boot
 expect "damaged image is detected" "slot B is damaged"
 expect "loader falls back to slot A" "boot: slot A"
 damage 0
-boot 20
+boot
 expect "with both damaged nothing is started" "no bootable slot"
 
 # A second, unrelated disk must not hide the boot disk, whichever is probed first.
@@ -75,13 +88,32 @@ for order in first second; do
   drives=(-drive "file=$disk,format=raw,if=none,id=b0" -device virtio-blk-device,drive=b0)
   data=(-drive "file=$work/data.img,format=raw,if=none,id=d0" -device virtio-blk-device,drive=d0)
   if [[ $order == first ]]; then all=("${drives[@]}" "${data[@]}"); else all=("${data[@]}" "${drives[@]}"); fi
-  : > "$work/log"
-  timeout 90 "${q[@]}" -machine virt,gic-version=2 -m 1G -smp 4 -display none -monitor none \
-    -nic none -serial "file:$work/log" -kernel "$loader" -append selftest \
-    -global virtio-mmio.force-legacy=false "${all[@]}" >/dev/null 2>&1
+  run_qemu "" "${all[@]}"
   expect "boot disk found beside a data disk (boot disk $order)" "boot: slot A"
   expect "kernel passes with both disks (boot disk $order)" "SELFTEST: PASS"
 done
+
+# A loader built with a key starts only what that key signed.
+python3 tools/mkboot.py keygen "$work/key.pem"
+python3 tools/mkboot.py keygen "$work/other.pem"
+NEBULA_BOOT_PUBKEY="$(python3 tools/mkboot.py pubkey "$work/key.pem")" bash build.sh "$arch" >/dev/null 2>&1 \
+  || { echo "FAIL building the loader with a key"; exit 1; }
+# Whatever happens next, leave an ordinary build behind.
+trap 'bash build.sh "$arch" >/dev/null 2>&1' EXIT
+disk="$work/signed.img"
+python3 tools/mkboot.py create "$disk" --arch "$arch" --key "$work/key.pem" "$kernel"
+boot
+expect "a signed image boots" "boot: slot A, .* signature ok"
+expect "and passes its self-test" "SELFTEST: PASS"
+expect "and is marked good" "slot A marked good"
+python3 tools/mkboot.py update "$disk" --arch "$arch" --key "$work/other.pem" "$kernel" >/dev/null
+boot
+expect "an image signed with another key is refused" "slot B is not signed with our key"
+expect "and the previous one is used" "boot: slot A, .* signature ok"
+python3 tools/mkboot.py update "$disk" --arch "$arch" "$kernel" >/dev/null
+boot
+expect "an unsigned image is refused" "slot B is not signed with our key"
+expect "and the previous one is used again" "boot: slot A, .* signature ok"
 
 [[ $failed == 0 ]] && echo "boot tests ($arch): all passed" || echo "boot tests ($arch): FAILED"
 exit "$failed"

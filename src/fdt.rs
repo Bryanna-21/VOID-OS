@@ -3,7 +3,7 @@
 
 pub const MAX_CPUS: usize = 8;
 pub const MAX_VIRTIO: usize = 32;
-pub const MAX_RESERVED: usize = 8;
+pub const MAX_RESERVED: usize = 32;
 
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
 pub enum FdtError {

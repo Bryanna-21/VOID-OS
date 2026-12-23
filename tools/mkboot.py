@@ -4,11 +4,18 @@
   mkboot.py create DISK --arch aarch64|armv7 KERNEL      new disk, KERNEL in slot A
   mkboot.py update DISK --arch aarch64|armv7 KERNEL      KERNEL into the spare slot
   mkboot.py status DISK
+  mkboot.py keygen KEY.pem                                new signing key (keep it private)
+  mkboot.py pubkey KEY.pem                                hex to build the loader with
+
+create and update take --key KEY.pem to sign the image.
 """
 import argparse
 import hashlib
+import os
 import struct
+import subprocess
 import sys
+import tempfile
 
 SECTOR = 512
 SLOT_SECTORS = 16384
@@ -50,13 +57,43 @@ def write_control(f, c):
     f.write(b)
 
 
-def write_image(f, slot, arch, path):
+def openssl(*args):
+    try:
+        return subprocess.run(["openssl", *args], check=True, capture_output=True).stdout
+    except FileNotFoundError:
+        sys.exit("signing needs the openssl command")
+    except subprocess.CalledProcessError as e:
+        sys.exit("openssl failed: " + e.stderr.decode(errors="replace").strip())
+
+
+def public_key(key):
+    der = openssl("pkey", "-in", key, "-pubout", "-outform", "DER")
+    if len(der) != 44 or der[:12] != bytes.fromhex("302a300506032b6570032100"):
+        sys.exit(f"{key}: not an Ed25519 private key")
+    return der[12:]
+
+
+def sign(key, message):
+    public_key(key)
+    with tempfile.TemporaryDirectory() as d:
+        m = os.path.join(d, "message")
+        with open(m, "wb") as f:
+            f.write(message)
+        return openssl("pkeyutl", "-sign", "-rawin", "-inkey", key, "-in", m)
+
+
+def write_image(f, slot, arch, path, key):
     with open(path, "rb") as k:
         data = k.read()
     if not 0 < len(data) <= MAX_IMAGE:
         sys.exit(f"{path}: size {len(data)} does not fit a slot")
-    header = struct.pack("<4sIII32s", b"NBIM", 1, ARCHES[arch], len(data),
-                         hashlib.sha256(data).digest())
+    digest = hashlib.sha256(data).digest()
+    signature = bytes(64)
+    if key:
+        signature = sign(key, b"NEBULA-IMAGE-V1"
+                         + struct.pack("<II32s", ARCHES[arch], len(data), digest))
+    header = struct.pack("<4sIII32s64s", b"NBIM", 1, ARCHES[arch], len(data),
+                         digest, signature)
     f.seek(slot_start(slot) * SECTOR)
     f.write(header.ljust(SECTOR, b"\0") + data)
 
@@ -64,19 +101,31 @@ def write_image(f, slot, arch, path):
 def main():
     p = argparse.ArgumentParser(description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("command", choices=["create", "update", "status"])
-    p.add_argument("disk")
+    p.add_argument("command", choices=["create", "update", "status", "keygen", "pubkey"])
+    p.add_argument("disk", help="disk image, or the key file for keygen/pubkey")
     p.add_argument("kernel", nargs="?")
     p.add_argument("--arch", choices=ARCHES)
+    p.add_argument("--key")
     a = p.parse_args()
+    if a.command == "keygen":
+        if os.path.exists(a.disk):
+            sys.exit(f"{a.disk} already exists")
+        os.umask(0o077)
+        openssl("genpkey", "-algorithm", "ed25519", "-out", a.disk)
+        return
+    if a.command == "pubkey":
+        print(public_key(a.disk).hex())
+        return
     if a.command != "status" and not (a.kernel and a.arch):
         p.error("create and update need KERNEL and --arch")
 
+    if a.key:
+        public_key(a.key)  # fail before the disk is touched
     if a.command == "create":
         with open(a.disk, "xb") as f:
             f.truncate(slot_start(2) * SECTOR)
             f.write(struct.pack("<4sI", b"NBBD", 1))
-            write_image(f, 0, a.arch, a.kernel)
+            write_image(f, 0, a.arch, a.kernel, a.key)
             write_control(f, {"sequence": 0, "last": 0,
                               "slots": [[1, TRIES, 0], [0, 0, 0]]})
         return
@@ -93,7 +142,7 @@ def main():
             c["slots"][spare] = [0, 0, 0]
             write_control(f, c)
             f.flush()
-            write_image(f, spare, a.arch, a.kernel)
+            write_image(f, spare, a.arch, a.kernel, a.key)
             f.flush()
             c["slots"][keep][0] = 1
             c["slots"][spare] = [2, TRIES, 0]

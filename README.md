@@ -10,7 +10,7 @@ at phones from 1 GB of RAM. So far: a kernel and a bootloader, with no third-par
 | Part | State |
 |---|---|
 | Kernel | Multi-core, per-process address spaces, ELF user programs, capabilities, IPC, NebFS on virtio storage, GICv2/v3, PSCI |
-| Bootloader | A/B slots with automatic fallback and SHA-256 integrity checks; see `docs/BOOTLOADER.md` |
+| Bootloader | A/B slots with automatic fallback, SHA-256 checks and optional Ed25519 signatures; see `docs/BOOTLOADER.md` |
 | Workflows | Checks and boot tests on every push, nightly matrix, tagged releases |
 
 Not started: drivers for phone hardware, display, input, networking, telephony, power

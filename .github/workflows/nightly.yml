@@ -14,6 +14,6 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
-      - run: bash scripts/setup-ci.sh
-      - run: bash build.sh
-      - run: REPEAT=5 bash matrix.sh
+      - run: bash scripts/ci-run.sh "Install tools" bash scripts/setup-ci.sh
+      - run: bash scripts/ci-run.sh "Build" bash build.sh
+      - run: bash scripts/ci-run.sh "Matrix" env REPEAT=5 bash matrix.sh
