@@ -8,6 +8,7 @@ pub const MAX_HANDLES: usize = 16;
 pub enum Object {
     Endpoint(u16),
     Fs,
+    Display,
     File { inode: u32, generation: u32 },
 }
 

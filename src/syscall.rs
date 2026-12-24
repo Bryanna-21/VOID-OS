@@ -1,6 +1,6 @@
 //! System calls. Runs in trap context with the kernel lock held.
 use crate::arch::{self, Frame};
-use crate::{kernel, memory, process, storage, sync, virt};
+use crate::{display, kernel, memory, process, storage, sync, virt};
 use alloc::vec;
 use nebula_core::abi::*;
 use nebula_core::cap::{Cap, Object};
@@ -96,6 +96,13 @@ fn file_of(c: Cap) -> Result<File, isize> {
     }
 }
 
+fn display_of(c: Cap) -> Result<(), isize> {
+    match c.object {
+        Object::Display => Ok(()),
+        _ => Err(E_BADH),
+    }
+}
+
 fn endpoint_of(c: Cap) -> Result<u16, isize> {
     match c.object {
         Object::Endpoint(e) => Ok(e),
@@ -139,6 +146,21 @@ fn user_call(n: usize, a: [usize; 5]) -> Result<Out, isize> {
                 done += len;
             }
             value(a[1])
+        }
+        SYS_SCREEN => {
+            display_of(caps.get(a[0], 0)?)?;
+            display::size().ok_or(E_INVAL).and_then(value)
+        }
+        SYS_BLIT => {
+            display_of(caps.get(a[0], RIGHT_WRITE)?)?;
+            let pair = |v: usize| ((v >> 16) as u32 & 0xffff, v as u32 & 0xffff);
+            let ((x, y), (w, h)) = (pair(a[2]), pair(a[3]));
+            display::blit(a[1] as u64, x, y, w, h)?;
+            value(0)
+        }
+        SYS_TOUCH => {
+            display_of(caps.get(a[0], RIGHT_READ)?)?;
+            value(display::touch().map_or(0, |t| t.pack()))
         }
         SYS_CONSOLE_READ => {
             let len = a[1].min(64);

@@ -38,6 +38,7 @@ init: pid 265, 4 cpu(s), 1024 MiB RAM
 [ ok ] user: oversized map refused
 [ ok ] user: write rejects kernel, null and wild pointers
 [ ok ] user: kernel will not write into read-only user memory
+[ ok ] user: display calls need the display handle
 [ ok ] user: unknown call rejected
 [ ok ] user: bad handle rejected
 boot count: 1
@@ -68,7 +69,7 @@ boot count: 1
 [ ok ] user: server exits cleanly
 [ ok ] user: receive with no possible sender fails
 [ ok ] user: a transferred handle cannot gain rights
-init: 36 passed, 0 failed
+init: 37 passed, 0 failed
 [ ok ] init and its user-space tests succeed
 init: pid 6153, 4 cpu(s), 1024 MiB RAM
 [ ok ] user: map 64 pages
@@ -78,6 +79,7 @@ init: pid 6153, 4 cpu(s), 1024 MiB RAM
 [ ok ] user: oversized map refused
 [ ok ] user: write rejects kernel, null and wild pointers
 [ ok ] user: kernel will not write into read-only user memory
+[ ok ] user: display calls need the display handle
 [ ok ] user: unknown call rejected
 [ ok ] user: bad handle rejected
 boot count: 2
@@ -108,7 +110,7 @@ boot count: 2
 [ ok ] user: server exits cleanly
 [ ok ] user: receive with no possible sender fails
 [ ok ] user: a transferred handle cannot gain rights
-init: 36 passed, 0 failed
+init: 37 passed, 0 failed
 [ ok ] they succeed a second time
 [ ok ] processes, pages and tables are all reclaimed
 [ ok ] filesystem still has space

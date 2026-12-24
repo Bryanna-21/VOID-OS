@@ -11,10 +11,11 @@ at phones from 1 GB of RAM. So far: a kernel and a bootloader, with no third-par
 |---|---|
 | Kernel | Multi-core, per-process address spaces, ELF user programs, capabilities, IPC, NebFS on virtio storage, GICv2/v3, PSCI |
 | Bootloader | A/B slots with automatic fallback, SHA-256 checks and optional Ed25519 signatures; see `docs/BOOTLOADER.md` |
+| Screen and touch | virtio display and tablet, home screen with About, Files, Calc and Paint; see `docs/DISPLAY.md` |
 | Workflows | Checks and boot tests on every push, nightly matrix, tagged releases |
 
-Not started: drivers for phone hardware, display, input, networking, telephony, power
-management, UI and apps.
+Not started: drivers for phone hardware, networking, audio, telephony, power management,
+a window system and separate apps.
 
 ## Build and run
 
@@ -26,6 +27,8 @@ rustup component add rust-src clippy rustfmt
 ./build.sh                    # dist/<arch>/: kernel image and Boot
 ./run.sh aarch64              # kernel self-test
 ./run.sh aarch64 shell        # interactive console
+./run.sh aarch64 gui          # the home screen in a window
+python3 tools/ui-test.py aarch64   # tap the screen automatically
 tools/boot-test.sh aarch64    # bootloader scenarios
 ./matrix.sh                   # CPUs, RAM sizes, core counts
 scripts/check.sh              # format, lint, host tests; run before pushing

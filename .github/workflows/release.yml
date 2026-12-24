@@ -22,6 +22,7 @@ jobs:
           for a in aarch64 armv7; do
             bash scripts/ci-run.sh "Kernel self-test $a" bash run.sh "$a"
             bash scripts/ci-run.sh "Bootloader tests $a" bash tools/boot-test.sh "$a"
+            bash scripts/ci-run.sh "Screen tests $a" python3 tools/ui-test.py "$a"
           done
       # Set the repository variable NEBULA_BOOT_PUBKEY (from `mkboot.py pubkey`) to ship a
       # loader that only starts images you signed. The private key never goes to GitHub.
