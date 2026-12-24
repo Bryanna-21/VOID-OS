@@ -106,7 +106,8 @@ def main():
     p.add_argument("kernel", nargs="?")
     p.add_argument("--arch", choices=ARCHES)
     p.add_argument("--key")
-    a = p.parse_args()
+    # Intermixed: before Python 3.13, parse_args() rejects "DISK --arch X KERNEL".
+    a = p.parse_intermixed_args()
     if a.command == "keygen":
         if os.path.exists(a.disk):
             sys.exit(f"{a.disk} already exists")

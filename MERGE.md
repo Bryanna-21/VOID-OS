@@ -1,13 +1,11 @@
-# Adding signed boot and clearer CI
+# Fixing the bootloader tests on GitHub
 
-The zip holds only new and changed files, with paths from the repository root. On your
-`bootloader` branch:
+On your `bootloader` branch:
 
 ```sh
 git switch bootloader
-unzip -o /c/Users/bryan/Downloads/void-os-update-2.zip
+unzip -o /c/Users/bryan/Downloads/void-os-ci-fix.zip
 git add -A
-git update-index --chmod=+x scripts/ci-run.sh
-git commit -m "Signed boot images, slow-runner fixes, CI error annotations"
+git commit -m "Fix mkboot.py arguments on Python before 3.13"
 git push
 ```

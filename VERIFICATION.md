@@ -1,8 +1,9 @@
-# Verification report (23 December 2026)
+# Verification report (24 December 2026)
 
-Run in QEMU 8.2.2 with rustc 1.97.0. **Nothing was run on physical hardware.** A GitHub
-workflow run has failed for a reason not yet identified: its logs were not available and
-the failure did not reproduce locally.
+Run in QEMU 8.2.2 with rustc 1.97.0. **Nothing was run on physical hardware.** The first
+GitHub runs failed in the bootloader tests: `mkboot.py` rejected its own arguments on
+Python older than 3.13 (Ubuntu 24.04 has 3.12), and the earlier local runs had used 3.13.
+Fixed; the checks, self-tests, bootloader tests and matrix were rerun with Python 3.12.3.
 
 | Check | Result | Log |
 |---|---|---|

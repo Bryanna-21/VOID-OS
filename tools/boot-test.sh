@@ -10,6 +10,7 @@ case "$arch" in
            loop='\xfe\xff\xff\xea' ;;   # b .
   *) echo "unknown arch $arch" >&2; exit 2 ;;
 esac
+mkboot() { python3 tools/mkboot.py "$@" || { echo "FAIL mkboot.py $1" >&2; exit 1; }; }
 work="$(mktemp -d)"
 disk="$work/boot.img"
 failed=0
@@ -49,7 +50,7 @@ with open(sys.argv[1], "r+b") as f:
 PY
 }
 
-python3 tools/mkboot.py create "$disk" --arch "$arch" "$kernel"
+mkboot create "$disk" --arch "$arch" "$kernel"
 boot
 expect "loader starts slot A" "boot: slot A, .* sha256 ok"
 expect "kernel passes its self-test when started by the loader" "SELFTEST: PASS"
@@ -58,7 +59,7 @@ status; expect "success is recorded on disk" "slot A: priority=1 tries=0 success
 
 # An update whose kernel hangs: three attempts, then back to A.
 printf "$loop" > "$work/hang.bin"
-python3 tools/mkboot.py update "$disk" --arch "$arch" "$work/hang.bin" >/dev/null
+mkboot update "$disk" --arch "$arch" "$work/hang.bin" >/dev/null
 for n in 1 2 3; do
   boot "boot: slot B, .* ok"
   expect "hanging update, attempt $n uses slot B" "boot: slot B"
@@ -68,7 +69,7 @@ expect "after three failures the loader returns to slot A" "boot: slot A"
 expect "and the system works" "SELFTEST: PASS"
 
 # A good update, then damage it.
-python3 tools/mkboot.py update "$disk" --arch "$arch" "$kernel" >/dev/null
+mkboot update "$disk" --arch "$arch" "$kernel" >/dev/null
 boot
 expect "good update boots from slot B" "boot: slot B"
 expect "and is marked good" "slot B marked good"
@@ -82,7 +83,7 @@ expect "with both damaged nothing is started" "no bootable slot"
 
 # A second, unrelated disk must not hide the boot disk, whichever is probed first.
 disk="$work/boot2.img"
-python3 tools/mkboot.py create "$disk" --arch "$arch" "$kernel"
+mkboot create "$disk" --arch "$arch" "$kernel"
 truncate -s 16M "$work/data.img"
 for order in first second; do
   drives=(-drive "file=$disk,format=raw,if=none,id=b0" -device virtio-blk-device,drive=b0)
@@ -94,23 +95,23 @@ for order in first second; do
 done
 
 # A loader built with a key starts only what that key signed.
-python3 tools/mkboot.py keygen "$work/key.pem"
-python3 tools/mkboot.py keygen "$work/other.pem"
+mkboot keygen "$work/key.pem"
+mkboot keygen "$work/other.pem"
 NEBULA_BOOT_PUBKEY="$(python3 tools/mkboot.py pubkey "$work/key.pem")" bash build.sh "$arch" >/dev/null 2>&1 \
   || { echo "FAIL building the loader with a key"; exit 1; }
 # Whatever happens next, leave an ordinary build behind.
 trap 'bash build.sh "$arch" >/dev/null 2>&1' EXIT
 disk="$work/signed.img"
-python3 tools/mkboot.py create "$disk" --arch "$arch" --key "$work/key.pem" "$kernel"
+mkboot create "$disk" --arch "$arch" --key "$work/key.pem" "$kernel"
 boot
 expect "a signed image boots" "boot: slot A, .* signature ok"
 expect "and passes its self-test" "SELFTEST: PASS"
 expect "and is marked good" "slot A marked good"
-python3 tools/mkboot.py update "$disk" --arch "$arch" --key "$work/other.pem" "$kernel" >/dev/null
+mkboot update "$disk" --arch "$arch" --key "$work/other.pem" "$kernel" >/dev/null
 boot
 expect "an image signed with another key is refused" "slot B is not signed with our key"
 expect "and the previous one is used" "boot: slot A, .* signature ok"
-python3 tools/mkboot.py update "$disk" --arch "$arch" "$kernel" >/dev/null
+mkboot update "$disk" --arch "$arch" "$kernel" >/dev/null
 boot
 expect "an unsigned image is refused" "slot B is not signed with our key"
 expect "and the previous one is used again" "boot: slot A, .* signature ok"
