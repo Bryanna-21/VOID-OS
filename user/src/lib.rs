@@ -5,6 +5,13 @@
 pub mod abi;
 pub use abi::*;
 
+#[path = "../../src/calc.rs"]
+pub mod calc;
+#[path = "../../src/gfx.rs"]
+pub mod gfx;
+#[path = "../../src/touch.rs"]
+pub mod touch;
+
 use core::fmt::{self, Write};
 
 /// Raw system call.
@@ -46,6 +53,26 @@ pub fn info(what: usize) -> usize {
 }
 pub fn write(s: &[u8]) -> isize {
     call(SYS_WRITE, [s.as_ptr() as usize, s.len(), 0, 0, 0])
+}
+pub fn screen_size(display: usize) -> Option<(usize, usize)> {
+    let v = call(SYS_SCREEN, [display, 0, 0, 0, 0]);
+    (v > 0).then_some((v as usize >> 16, v as usize & 0xffff))
+}
+pub fn blit(display: usize, pixels: *const u32, r: gfx::Rect) -> isize {
+    call(
+        SYS_BLIT,
+        [
+            display,
+            pixels as usize,
+            r.x << 16 | r.y,
+            r.w << 16 | r.h,
+            0,
+        ],
+    )
+}
+pub fn next_touch(display: usize) -> Option<touch::Touch> {
+    let v = call(SYS_TOUCH, [display, 0, 0, 0, 0]);
+    usize::try_from(v).ok().and_then(touch::Touch::unpack)
 }
 pub fn console_read(b: &mut [u8]) -> isize {
     call(

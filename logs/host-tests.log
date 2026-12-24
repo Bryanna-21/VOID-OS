@@ -1,4 +1,4 @@
-    Finished `test` profile [optimized + debuginfo] target(s) in 0.00s
+    Finished `test` profile [optimized + debuginfo] target(s) in 0.01s
      Running unittests src/lib.rs (target/debug/deps/nebula_core-851e1497cc3a3616)
 
 running 0 tests
@@ -7,12 +7,14 @@ test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 
      Running tests/host.rs (target/debug/deps/host-c65bf096f5758102)
 
-running 30 tests
-test boot_control_survives_a_torn_write ... ok
+running 33 tests
 test armv7_descriptors_match_architecture_bits ... ok
-test boot_image_is_verified ... ok
+test boot_control_survives_a_torn_write ... ok
 test boot_slots_try_then_fall_back ... ok
+test boot_image_is_verified ... ok
+test calculator ... ok
 test capabilities_only_lose_rights ... ok
+test drawing_stays_inside_the_canvas ... ok
 test elf_accepts_valid_and_rejects_hostile ... ok
 test fdt_fuzz_bitflips_never_panic ... ok
 test fdt_gicv3_is_detected_not_misused ... ok
@@ -36,8 +38,9 @@ test sched_round_robin_same_priority ... ok
 test sched_slots_are_bounded_and_reused ... ok
 test sha256_known_answers ... ok
 test sha512_matches_reference ... ok
+test touches_are_assembled_scaled_and_packed ... ok
 test user_pages_are_el0_only_where_intended ... ok
 test ed25519_matches_wycheproof_and_openssl ... ok
 
-test result: ok. 30 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.86s
+test result: ok. 33 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.02s
 

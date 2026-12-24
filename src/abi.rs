@@ -22,6 +22,11 @@ pub const SYS_SEEK: usize = 17; // file, offset
 pub const SYS_REMOVE: usize = 18; // fs, name, namelen
 pub const SYS_LIST: usize = 19; // fs, index, ptr(NAME_MAX) -> name length
 pub const SYS_INFO: usize = 20; // INFO_* -> value
+pub const SYS_SCREEN: usize = 21; // display -> width << 16 | height
+/// display, buffer, x << 16 | y, w << 16 | h. The buffer holds the whole screen as
+/// `0x00RRGGBB` words; only the rectangle is copied and shown. Needs RIGHT_WRITE.
+pub const SYS_BLIT: usize = 22;
+pub const SYS_TOUCH: usize = 23; // display -> packed touch, 0 if none. Needs RIGHT_READ
 
 pub const E_INVAL: isize = -1; // bad argument or unknown call
 pub const E_FAULT: isize = -2; // bad user pointer
@@ -41,6 +46,8 @@ pub const RIGHT_GRANT: u32 = 4; // may be passed to another process
 pub const NO_HANDLE: usize = 0xffff;
 /// Every program started with the filesystem (init, or a child given it) holds it here.
 pub const BOOT_HANDLE: usize = 0;
+/// The home screen holds the display here.
+pub const DISPLAY_HANDLE: usize = 1;
 
 pub const OPEN_CREATE: usize = 1;
 pub const OPEN_WRITE: usize = 2;

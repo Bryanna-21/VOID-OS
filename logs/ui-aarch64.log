@@ -1,0 +1,11 @@
+PASS the kernel found the screen and touch input
+PASS home screen shows four apps
+PASS tapping ABOUT opens it
+PASS tapping FILES opens it
+PASS the HOME button returns
+PASS the calculator computes 12*34
+PASS sliding off a button cancels it
+PASS dragging a finger draws
+PASS the status bar clock keeps running
+PASS no panics, and bad blits were refused
+ui tests (aarch64): all passed

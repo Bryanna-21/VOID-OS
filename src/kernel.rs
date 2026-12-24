@@ -3,7 +3,7 @@ use crate::arch::{self, Frame};
 use crate::memory::{self, frames};
 use crate::process::{self, sched};
 use crate::virt::{self, Gic, RAM_BASE, TIMER_PPI};
-use crate::{storage, sync, syscall};
+use crate::{display, storage, sync, syscall};
 use core::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering::SeqCst};
 use nebula_core::abi::*;
 use nebula_core::fdt::{self, BootInfo, GicKind, PsciConduit};
@@ -13,6 +13,7 @@ use nebula_core::sched::MAX_CPUS;
 pub const HZ: u64 = 100;
 const HEAP_BYTES: u64 = 16 << 20;
 static INIT_PROGRAM: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/init.elf"));
+static SHELL_PROGRAM: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/shell.elf"));
 static PROBE_PROGRAM: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/probe.elf"));
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -223,6 +224,7 @@ pub extern "C" fn kmain(dtb_ptr: usize) -> ! {
     }
     install(b"sys/init", INIT_PROGRAM);
     install(b"sys/probe", PROBE_PROGRAM);
+    install(b"sys/shell", SHELL_PROGRAM);
 
     let args = &info.bootargs[..info.bootargs_len];
     let started = match args {
@@ -234,6 +236,7 @@ pub extern "C" fn kmain(dtb_ptr: usize) -> ! {
                 rights: RIGHT_READ | RIGHT_WRITE | RIGHT_GRANT,
                 offset: 0,
             };
+            start_shell(&info);
             process::spawn_program(b"sys/init", 0, Some(root), 5).ok()
         }
     };
@@ -244,6 +247,32 @@ pub extern "C" fn kmain(dtb_ptr: usize) -> ! {
     storage::mark_boot_ok();
     arch::timer_arm(tick_reload());
     idle()
+}
+
+/// The home screen, when there is a screen to show it on. It may read files, not change
+/// them.
+fn start_shell(info: &BootInfo) {
+    let Some((w, h, touch)) = display::init(info) else {
+        return;
+    };
+    kprintln!(
+        "display: {w}x{h}, {}",
+        if touch { "touch" } else { "no touch input" }
+    );
+    let cap = |object, rights| nebula_core::cap::Cap {
+        object,
+        rights,
+        offset: 0,
+    };
+    let files = cap(nebula_core::cap::Object::Fs, RIGHT_READ);
+    let screen = cap(nebula_core::cap::Object::Display, RIGHT_READ | RIGHT_WRITE);
+    let started = process::spawn_program(b"sys/shell", 0, Some(files), 6)
+        .ok()
+        .and_then(|pid| process::slot(pid & 0xff).as_mut())
+        .is_some_and(|p| p.caps.insert(screen) == Ok(DISPLAY_HANDLE));
+    if !started {
+        kprintln!("display: could not start the home screen");
+    }
 }
 
 fn start_secondaries(info: &BootInfo) {

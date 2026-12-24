@@ -60,6 +60,12 @@ fn pointers(t: &mut Tally) {
         call(SYS_RECV, [ep, text, 0, 0, 0]) == E_FAULT,
     );
     close(ep);
+    t.check(
+        "display calls need the display handle",
+        call(SYS_SCREEN, [FS, 0, 0, 0, 0]) == E_BADH
+            && call(SYS_BLIT, [FS, 0, 0, 1 << 16 | 1, 0]) == E_BADH
+            && call(SYS_TOUCH, [14, 0, 0, 0, 0]) == E_BADH,
+    );
     t.check("unknown call rejected", call(999, [0; 5]) == E_INVAL);
     t.check("bad handle rejected", close(14) == E_BADH);
 }

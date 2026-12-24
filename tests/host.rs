@@ -675,3 +675,114 @@ fn ed25519_matches_wycheproof_and_openssl() {
     }
     assert!(good > 150 && bad > 150, "{good} {bad}");
 }
+
+#[test]
+fn touches_are_assembled_scaled_and_packed() {
+    use nebula_core::touch::{ABS_MAX, Phase, Touch, Tracker};
+    let mut t = Tracker::new(480, 800);
+    let mut feed = |events: &[(u16, u16, u32)]| {
+        events
+            .iter()
+            .filter_map(|&(k, c, v)| t.event(k, c, v))
+            .collect::<Vec<_>>()
+    };
+    let syn = (0, 0, 0);
+    // Moving without pressing is not a touch.
+    assert_eq!(feed(&[(3, 0, 100), syn]), []);
+    let down = feed(&[(3, 0, ABS_MAX), (3, 1, 0), (1, 0x110, 1), syn]);
+    assert_eq!(
+        down,
+        [Touch {
+            phase: Phase::Down,
+            x: 479,
+            y: 0
+        }]
+    );
+    let moved = feed(&[(3, 1, ABS_MAX + 9), syn]);
+    assert_eq!(
+        moved,
+        [Touch {
+            phase: Phase::Move,
+            x: 479,
+            y: 799
+        }]
+    );
+    assert_eq!(feed(&[syn]), []);
+    assert_eq!(feed(&[(1, 0x110, 0), syn])[0].phase, Phase::Up);
+    for x in [0, 1279, 0x3fff] {
+        for phase in [Phase::Down, Phase::Move, Phase::Up] {
+            let touch = Touch { phase, x, y: x };
+            assert!(touch.pack() != 0 && touch.pack() <= i32::MAX as usize);
+            assert_eq!(Touch::unpack(touch.pack()), Some(touch));
+        }
+    }
+    assert_eq!(Touch::unpack(0), None);
+}
+
+#[test]
+fn drawing_stays_inside_the_canvas() {
+    use nebula_core::gfx::{Canvas, Rect};
+    let mut px = vec![0u32; 20 * 10 + 5];
+    assert!(Canvas::new(&mut px, 40, 10).is_none());
+    let mut c = Canvas::new(&mut px, 20, 10).unwrap();
+    c.rect(18, 8, usize::MAX, usize::MAX, 1);
+    c.rect(50, 50, 5, 5, 1);
+    c.text(16, 6, 3, 1, b"W?");
+    let whole = Rect {
+        x: 0,
+        y: 0,
+        w: 100,
+        h: 100,
+    };
+    let changed = c.stroke((0, 0), (19, 9), 9, whole, 2).unwrap();
+    assert_eq!(
+        changed,
+        Rect {
+            x: 0,
+            y: 0,
+            w: 20,
+            h: 10
+        }
+    );
+    assert!(px[200..].iter().all(|&p| p == 0), "wrote past the canvas");
+
+    // A clipped stroke leaves everything outside the clip alone.
+    let mut px = vec![0u32; 200];
+    let mut c = Canvas::new(&mut px, 20, 10).unwrap();
+    let clip = Rect {
+        x: 5,
+        y: 2,
+        w: 10,
+        h: 6,
+    };
+    c.stroke((0, 0), (19, 9), 5, clip, 7);
+    for (i, &p) in px.iter().enumerate() {
+        assert!(p == 0 || clip.contains(i % 20, i / 20));
+    }
+    assert!(px.contains(&7));
+}
+
+#[test]
+fn calculator() {
+    use nebula_core::calc::Calc;
+    let run = |keys: &str| {
+        let mut c = Calc::default();
+        for k in keys.bytes() {
+            c.key(k);
+        }
+        String::from_utf8(c.show(&mut [0; 16]).to_vec()).unwrap()
+    };
+    assert_eq!(run(""), "0");
+    assert_eq!(run("12*34="), "408");
+    assert_eq!(run("2+3*4="), "20"); // left to right, like a pocket calculator
+    assert_eq!(run("3-10="), "-7");
+    assert_eq!(run("7/2="), "3");
+    assert_eq!(run("5+-2="), "3"); // the later operator wins
+    assert_eq!(run("8=+2="), "10"); // carry on from a result
+    assert_eq!(run("8=5"), "5");
+    assert_eq!(run("1/0="), "ERROR");
+    assert_eq!(run("1/0=5"), "ERROR");
+    assert_eq!(run("1/0=C5"), "5");
+    assert_eq!(run("999999999999*2="), "ERROR");
+    assert_eq!(run("9999999999999999"), "999999999999");
+}

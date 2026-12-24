@@ -25,6 +25,8 @@ mod arch;
 #[path = "arch/a32.rs"]
 mod arch;
 #[cfg(target_os = "none")]
+mod display;
+#[cfg(target_os = "none")]
 mod kernel;
 #[cfg(target_os = "none")]
 mod memory;
@@ -40,5 +42,7 @@ mod sync;
 mod syscall;
 #[cfg(target_os = "none")]
 mod virt;
+#[cfg(target_os = "none")]
+mod virtio;
 #[cfg(target_os = "none")]
 mod virtio_blk;
