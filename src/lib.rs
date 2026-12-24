@@ -6,6 +6,7 @@ pub mod bootfmt;
 pub mod calc;
 pub mod cap;
 pub mod ed25519;
+pub mod edit;
 pub mod elf;
 pub mod fdt;
 pub mod frame;

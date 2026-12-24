@@ -1,4 +1,4 @@
-# Screen, touch and the home screen
+# Screen, touch, the launcher and apps
 
 ## See it
 
@@ -7,8 +7,33 @@
 | Linux, or WSL with a desktop | `./build.sh && ./run.sh aarch64 gui` |
 | Windows, ready-built kernel | install [QEMU for Windows](https://qemu.weilnetz.de/w64/), then run `tools\run-windows.bat` |
 
-Click to touch, drag to draw. The Windows script uses `prebuilt/Image-aarch64`, which is
+Click to touch, drag to draw. Notes are saved in `nebula-disk.img`, created on first run. The Windows script uses `prebuilt/Image-aarch64`, which is
 only as new as the last time it was committed.
+
+## Apps
+
+Every app is its own program and process. The launcher starts it, waits until it ends and
+takes the screen back. HOME ends the app.
+
+| App | Source (`user/src/bin/`) | Can reach, besides the screen |
+|---|---|---|
+| About | `about.rs` | nothing |
+| Files | `files.rs` | list and read files |
+| Calc | `calc.rs` | nothing |
+| Paint | `paint.rs` | nothing |
+| Notes | `notes.rs` | one file, `home/note`; up to 1000 characters |
+
+If an app crashes, its memory is freed and the launcher shows a warning. About has a button
+that crashes it on purpose so this can be seen.
+
+## Adding an app
+
+1. Write `user/src/bin/<name>.rs`: implement `ui::Screen` and take the handles with `ui::grants`.
+2. Add `<name>` to `build.sh`, `build.rs` and the `programs!` list in `src/kernel.rs`.
+3. Add it to `APPS` in `user/src/bin/shell.rs` with the permissions it needs.
+4. Add a test to `tools/ui-test.py`.
+
+Apps are built into the kernel image. Installing one without rebuilding is not possible yet.
 
 ## Parts
 
@@ -16,21 +41,25 @@ only as new as the last time it was committed.
 |---|---|
 | virtio queue, GPU and tablet drivers | `src/virtio.rs`, `src/display.rs` |
 | System calls `SCREEN`, `BLIT`, `TOUCH` | `src/abi.rs`, `src/syscall.rs` |
-| Drawing and font, touch events, calculator | `src/gfx.rs`, `src/touch.rs`, `src/calc.rs` |
-| Home screen program | `user/src/bin/shell.rs` |
+| Drawing and font, touch events, keyboard, calculator | `src/gfx.rs`, `src/touch.rs`, `src/edit.rs`, `src/calc.rs` |
+| App toolkit (bars, buttons, launching) | `user/src/ui.rs` |
+| Launcher | `user/src/bin/shell.rs` |
 | Automated screen test | `tools/ui-test.py aarch64 --shots screenshots` |
 
 ## Permissions
 
-Drawing and reading touches need a display handle. The kernel gives one to the home screen
-only, along with a read-only filesystem handle. A program draws into its own memory and
-asks the kernel to copy a rectangle to the screen; it never gets the real framebuffer.
+Drawing and reading touches need a display handle. The kernel gives it, with the filesystem,
+to the launcher, which passes each app only what the table above lists. A program draws into
+its own memory and asks the kernel to copy a rectangle to the screen; it never gets the real
+framebuffer.
 
 ## Limits
 
 - QEMU's virtio devices only. A phone's screen and touch panel need their own drivers.
-- Both drivers are polled: an idle home screen still wakes 50 times a second.
-- Copying a full frame holds the kernel lock, so other cores wait meanwhile.
-- One program owns the screen: the apps are pages of the home screen, not separate
-  processes yet.
-- No keyboard, no scrolling, capitals only, and the screen size is fixed at boot.
+- **A frozen app cannot be closed.** HOME is handled by the app itself and there is no way
+  to stop another process yet. This is next.
+- One app at a time: no background apps and no app switcher.
+- A Paint drawing is gone when you leave the app. A note is saved when you press HOME, so
+  it is lost if the machine is switched off while Notes is open.
+- Both drivers are polled, and copying a full frame holds the kernel lock.
+- The keyboard types capitals only, with no cursor movement or scrolling.

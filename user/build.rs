@@ -13,4 +13,6 @@ fn main() {
     std::fs::write(&out, script).unwrap();
     println!("cargo:rustc-link-arg-bins=-T{out}");
     println!("cargo:rustc-link-arg-bins=--build-id=none");
+    // Pages are 4 KiB; the default of 64 KiB pads every embedded program with zeros.
+    println!("cargo:rustc-link-arg-bins=-zmax-page-size=4096");
 }

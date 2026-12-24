@@ -14,7 +14,7 @@ build() { # name target image
   cargo build --release --manifest-path user/Cargo.toml --target-dir target/user \
     --target "$2" -Zbuild-std=core,compiler_builtins "${STD[@]}"
   mkdir -p "dist/$1/user"
-  for p in init probe shell; do
+  for p in init probe shell about files calc paint notes; do
     "$OBJCOPY" --strip-all "target/user/$2/release/$p" "dist/$1/user/$p.elf"
   done
   # 2. the kernel

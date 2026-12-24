@@ -1,11 +1,17 @@
 PASS the kernel found the screen and touch input
-PASS home screen shows four apps
-PASS tapping ABOUT opens it
-PASS tapping FILES opens it
-PASS the HOME button returns
+PASS home screen shows five apps
+PASS ABOUT runs as its own process
+PASS FILES runs with read access only
 PASS the calculator computes 12*34
 PASS sliding off a button cancels it
 PASS dragging a finger draws
 PASS the status bar clock keeps running
-PASS no panics, and bad blits were refused
+PASS CLEAR empties the page
+PASS typing on the keyboard, DEL and ENTER work
+PASS the note is still there when the app is opened again
+PASS a crashing app is stopped and the launcher carries on
+PASS apps still start after a crash
+PASS twelve more launches leave free memory unchanged
+PASS no panics, bad blits refused, permissions enforced
+PASS the note survives a reboot
 ui tests (armv7): all passed

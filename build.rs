@@ -14,7 +14,16 @@ fn main() {
     };
     // The bundled user programs are built first (see build.sh).
     let out = env::var("OUT_DIR").unwrap();
-    for name in ["init.elf", "probe.elf", "shell.elf"] {
+    for name in [
+        "init.elf",
+        "probe.elf",
+        "shell.elf",
+        "about.elf",
+        "files.elf",
+        "calc.elf",
+        "paint.elf",
+        "notes.elf",
+    ] {
         let from = format!("{dir}/dist/{arch}/user/{name}");
         println!("cargo:rerun-if-changed={from}");
         fs::copy(&from, format!("{out}/{name}"))
