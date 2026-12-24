@@ -2,7 +2,8 @@
 # Boot in QEMU.
 #   ./run.sh aarch64|armv7            run the self-test; non-zero exit unless it passes
 #   ./run.sh aarch64|armv7 shell      normal boot with a console (Ctrl-C quits)
-#   ./run.sh aarch64|armv7 gui        a window with the home screen; click to touch
+#   ./run.sh aarch64|armv7 gui        a window with the home screen; click to touch.
+#                                     Notes are kept in nebula-disk.img
 # Environment: CPUS=4 MEM=1G DISK=path (persistent disk image, created if missing)
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
@@ -13,6 +14,7 @@ case "$arch" in
   *) echo "unknown arch $arch" >&2; exit 2 ;;
 esac
 q+=(-m "${MEM:-1G}" -smp "${CPUS:-4}" -monitor none -nic none)
+[[ "${1:-}" == gui ]] && DISK="${DISK:-nebula-disk.img}"
 if [[ -n "${DISK:-}" ]]; then
   [[ -f "$DISK" ]] || truncate -s 16M "$DISK"
   q+=(-global virtio-mmio.force-legacy=false -drive "file=$DISK,format=raw,if=none,id=d0"

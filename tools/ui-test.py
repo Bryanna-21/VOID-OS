@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Drive the home screen in QEMU: tap it, then check the pixels and the serial log.
+"""Drive the launcher and apps in QEMU: tap it, then check the pixels and the serial log.
 
 Usage: tools/ui-test.py aarch64|armv7 [--shots DIR]     (run ./build.sh first)
 """
@@ -19,28 +19,50 @@ PATIENCE = 90  # seconds; shared CI machines are slow
 
 BACKGROUND = (0x10, 0x16, 0x26)
 ACCENT = (0x7C, 0x5C, 0xFF)
-ICONS = [(0x2F, 0x80, 0xED), (0x27, 0xAE, 0x60), (0xF2, 0x99, 0x4A), (0xEB, 0x57, 0x57)]
+ICONS = [(0x2F, 0x80, 0xED), (0x27, 0xAE, 0x60), (0xF2, 0x99, 0x4A), (0xEB, 0x57, 0x57),
+         (0x9B, 0x51, 0xE0)]
+BANNER = (0x80, 0x20, 0x30)
 WHITE = (0xF0, 0xF4, 0xFF)
 
-# The same geometry as user/src/bin/shell.rs.
+# The same geometry as the programs in user/src.
 TOP, BOTTOM = 44, 72
+BODY = H - TOP - BOTTOM
+ABOUT, FILES, CALC, PAINT, NOTES = range(5)
+NAMES = ["ABOUT", "FILES", "CALC", "PAINT", "NOTES"]
 
 
 def icon(i):
-    side = W * 3 // 10
+    side = min(W * 3 // 10, BODY // 4)
     gap = (W - 2 * side) // 3
-    return (gap + (i % 2) * (side + gap), TOP + gap + (i // 2) * (side + gap), side, side)
+    down = min(gap, (BODY - 3 * side) // 4)
+    return (gap + (i % 2) * (side + gap), TOP + down + (i // 2) * (side + down), side, side)
 
 
-def key(label):
+def calc_key(label):
     i = "789/456*123-C0=+".index(label)
     gap = 8
     w = (W - 5 * gap) // 4
-    h = (H - TOP - BOTTOM - 130 - 5 * gap) // 4
+    h = (BODY - 130 - 5 * gap) // 4
     return (gap + (i % 4) * (w + gap), TOP + 130 + (i // 4) * (h + gap), w, h)
 
 
+def note_key(label):
+    area_h = BODY * 9 // 20
+    area_y = TOP + BODY - area_h
+    special = {" ": (0, 4, 5), "\n": (5, 4, 3), "\b": (8, 4, 2)}
+    if label in special:
+        column, row, span = special[label]
+    else:
+        rows = ["1234567890", "QWERTYUIOP", "ASDFGHJKL-", "ZXCVBNM,.?"]
+        row = next(r for r in range(4) if label in rows[r])
+        column, span = rows[row].index(label), 1
+    w, h = W // 10, area_h // 5
+    return (column * w + 2, area_y + row * h + 2, span * w - 4, h - 4)
+
+
 HOME = (W // 4, H - BOTTOM + 12, W // 2, BOTTOM - 24)
+CRASH = (20, TOP + BODY - 70, W - 40, 52)
+CLEAR = (W - 110, TOP + 10, 100, 44)
 
 
 def middle(r):
@@ -52,10 +74,16 @@ class Failure(Exception):
 
 
 class Machine:
-    def __init__(self, arch, work):
+    def __init__(self, arch, work, disk=None):
         self.work = work
         self.log = os.path.join(work, "serial.log")
         sock = os.path.join(work, "qmp.sock")
+        for stale in (self.log, sock):
+            if os.path.exists(stale):
+                os.remove(stale)
+        drive = [] if disk is None else [
+            "-drive", f"file={disk},format=raw,if=none,id=d0",
+            "-device", "virtio-blk-device,drive=d0"]
         qemu, cpu, kernel = {
             "aarch64": ("qemu-system-aarch64", "cortex-a53", "dist/aarch64/Image"),
             "armv7": ("qemu-system-arm", "cortex-a7", "dist/armv7/zImage"),
@@ -66,7 +94,7 @@ class Machine:
              "-global", "virtio-mmio.force-legacy=false",
              "-device", f"virtio-gpu-device,xres={W},yres={H}",
              "-device", "virtio-tablet-device",
-             "-serial", f"file:{self.log}", "-qmp", f"unix:{sock},server=on,wait=off"],
+             "-serial", f"file:{self.log}", "-qmp", f"unix:{sock},server=on,wait=off", *drive],
             stdout=subprocess.DEVNULL)
         deadline = time.monotonic() + PATIENCE
         while True:
@@ -165,53 +193,83 @@ def save_png(path, shot):
                 + chunk(b"IDAT", zlib.compress(rows, 9)) + chunk(b"IEND", b""))
 
 
-def run(m, shots):
-    def check(name, shot=None, file=None):
+BODY_RECT = (0, TOP, W, BODY)
+
+
+def home_shown(s):
+    return all(pixel(s, icon(i)[0] + 6, icon(i)[1] + 12) == ICONS[i] for i in range(len(ICONS)))
+
+
+def body_of(s):
+    return s[W * TOP * 3:W * (H - BOTTOM) * 3]
+
+
+class Suite:
+    def __init__(self, m, shots):
+        self.m = m
+        self.shots = shots
+
+    def check(self, name, shot=None, file=None):
         print("PASS", name, flush=True)
-        if shots and shot is not None and file:
-            save_png(os.path.join(shots, file), shot)
+        if self.shots and shot is not None and file:
+            save_png(os.path.join(self.shots, file), shot)
 
-    def home_shown(s):
-        return all(pixel(s, icon(i)[0] + 6, icon(i)[1] + 12) == ICONS[i] for i in range(4))
+    def open(self, app):
+        """Tap an icon and wait until the app has drawn its own screen."""
+        m, name = self.m, NAMES[app]
+        before = m.serial().count(f"shell: started {name} ")
+        m.tap(icon(app))
+        m.wait_line(f"shell: started {name} ", before + 1)
+        return m.until(f"{name} not drawn",
+                       lambda s: not home_shown(s) and pixel(s, *middle(HOME)) != BACKGROUND
+                       and count(s, (0, 0, 200, TOP), WHITE) > 20
+                       and count(s, BODY_RECT, WHITE) > 100)
 
-    m.wait_line("shell: ready")
-    check("the kernel found the screen and touch input"
-          if f"display: {W}x{H}, touch" in m.serial() else "home screen started")
-    check("home screen shows four apps", m.until("no home screen", home_shown), "home.png")
-
-    body = (0, TOP, W, H - TOP - BOTTOM)
-    for i, name in enumerate(["ABOUT", "FILES"]):
-        m.tap(icon(i))
-        m.wait_line(f"shell: screen {name}")
-        shot = m.until(f"{name} not drawn", lambda s: not home_shown(s)
-                       and count(s, body, WHITE) > 200)
-        check(f"tapping {name} opens it", shot, f"{name.lower()}.png")
+    def leave(self, app):
+        m, name = self.m, NAMES[app]
+        before = m.serial().count(f"shell: {name} ended with 0")
         m.tap(HOME)
-        m.until("HOME did not return", home_shown)
-    check("the HOME button returns")
+        m.wait_line(f"shell: {name} ended with 0", before + 1)
+        m.until("no home screen", home_shown)
 
-    m.tap(icon(2))
-    m.wait_line("shell: screen CALC")
+    def healthy(self):
+        log = self.m.serial()
+        for bad in ("PANIC", "FATAL", "shell: FAIL", "files: FAIL", "about: FAIL"):
+            if bad in log:
+                raise Failure(f"the log contains {bad}")
+
+
+def apps(t):
+    m = t.m
+    m.wait_line("shell: ready")
+    t.check("the kernel found the screen and touch input"
+            if f"display: {W}x{H}, touch" in m.serial() else "home screen started")
+    t.check("home screen shows five apps", m.until("no home screen", home_shown), "home.png")
+
+    first_about = t.open(ABOUT)
+    t.check("ABOUT runs as its own process", first_about, "about.png")
+    t.leave(ABOUT)
+    t.check("FILES runs with read access only", t.open(FILES), "files.png")
+    t.leave(FILES)
+
+    t.open(CALC)
     for k in "12*34=":
-        m.tap(key(k))
-    m.wait_line("shell: calc 408")
-    check("the calculator computes 12*34", m.screen(), "calc.png")
-
+        m.tap(calc_key(k))
+    m.wait_line("calc: 408")
+    t.check("the calculator computes 12*34", m.screen(), "calc.png")
     # Down on one key and up on another must press neither.
-    before = m.serial().count("shell: calc ")
-    m.point(*middle(key("7")), True)
-    m.point(*middle(key("C")), False)
-    m.tap(key("+"))
-    m.wait_line("shell: calc ", before + 1)
-    if m.serial().count("shell: calc ") != before + 1:
+    before = m.serial().count("calc: ")
+    m.point(*middle(calc_key("7")), True)
+    m.point(*middle(calc_key("C")), False)
+    m.tap(calc_key("+"))
+    m.wait_line("calc: ", before + 1)
+    if m.serial().count("calc: ") != before + 1:
         raise Failure("sliding off a key pressed something")
-    check("sliding off a button cancels it")
+    t.check("sliding off a button cancels it")
+    t.leave(CALC)
 
-    m.tap(HOME)
-    m.until("no home screen", home_shown)
-    m.tap(icon(3))
-    m.wait_line("shell: screen PAINT")
-    canvas = (0, TOP + 64, W, H - TOP - BOTTOM - 64)
+    t.open(PAINT)
+    canvas = (0, TOP + 64, W, BODY - 64)
     m.until("paint page not empty", lambda s: count(s, canvas, ACCENT) == 0
             and pixel(s, 4, TOP + 100) == BACKGROUND)
     m.point(100, 300, True)
@@ -222,16 +280,87 @@ def run(m, shots):
                    and pixel(s, 100, 300) == ACCENT
                    # halfway between two reported positions: a line, not dots
                    and pixel(s, 136, 330) == ACCENT)
-    check("dragging a finger draws", shot, "paint.png")
-
+    t.check("dragging a finger draws", shot, "paint.png")
     seen = m.screen()
     m.until("the clock stopped", lambda s: s[:W * TOP * 3] != seen[:W * TOP * 3])
-    check("the status bar clock keeps running")
+    t.check("the status bar clock keeps running")
+    m.tap(CLEAR)
+    m.until("CLEAR did nothing", lambda s: count(s, canvas, ACCENT) == 0)
+    t.check("CLEAR empties the page")
+    t.leave(PAINT)
 
-    log = m.serial()
-    if "PANIC" in log or "FATAL" in log or "shell: FAIL" in log:
-        raise Failure("the log reports a failure")
-    check("no panics, and bad blits were refused")
+    t.open(NOTES)
+    m.wait_line("notes: loaded 0 characters")
+    for k in "HELLO\nWORLDS\b":
+        m.tap(note_key(k))
+    typed = m.screen()
+    t.leave(NOTES)
+    m.wait_line("notes: saved 11 characters")
+    t.check("typing on the keyboard, DEL and ENTER work", typed, "notes.png")
+    t.open(NOTES)
+    m.wait_line("notes: loaded 11 characters")
+    time.sleep(0.5)
+    again = m.screen()
+    # The same text, above the line that says EDITED or SAVED.
+    text = (0, TOP, W, 100)
+    if count(again, text, WHITE) != count(typed, text, WHITE):
+        raise Failure("the reopened note does not show what was typed")
+    t.check("the note is still there when the app is opened again")
+    t.leave(NOTES)
+
+    t.open(ABOUT)
+    m.tap(CRASH)
+    m.wait_line("about: reading kernel memory on purpose")
+    m.wait_line("shell: ABOUT ended with ")
+    m.wait_line("shell: ABOUT ended with ", 2)
+    ended = m.serial().rsplit("shell: ABOUT ended with ", 1)[1].split()[0]
+    if ended == "0":
+        raise Failure("the crash was reported as a normal exit")
+    shot = m.until("the launcher did not come back with a warning",
+                   lambda s: home_shown(s) and count(s, BODY_RECT, BANNER) > 5000)
+    t.check("a crashing app is stopped and the launcher carries on", shot, "crash.png")
+    t.open(CALC)
+    t.leave(CALC)
+    t.check("apps still start after a crash")
+
+    for _ in range(4):
+        for app in (CALC, PAINT, NOTES):
+            t.open(app)
+            t.leave(app)
+    last_about = t.open(ABOUT)
+    if body_of(last_about) != body_of(first_about):
+        if t.shots:
+            save_png(os.path.join(t.shots, "about-after.png"), last_about)
+        raise Failure("free memory changed after starting and closing apps")
+    t.check("twelve more launches leave free memory unchanged")
+    t.leave(ABOUT)
+
+    t.healthy()
+    t.check("no panics, bad blits refused, permissions enforced")
+
+
+def persistence(arch, work, shots):
+    disk = os.path.join(work, "disk.img")
+    with open(disk, "wb") as f:
+        f.truncate(16 << 20)
+    for turn, expected in enumerate((0, 4)):
+        m = Machine(arch, work, disk)
+        try:
+            t = Suite(m, shots)
+            m.wait_line("shell: ready")
+            m.until("no home screen", home_shown)
+            t.open(NOTES)
+            m.wait_line(f"notes: loaded {expected} characters")
+            if turn == 0:
+                for k in "VOID":
+                    m.tap(note_key(k))
+                t.leave(NOTES)
+                m.wait_line("notes: saved 4 characters")
+            else:
+                t.check("the note survives a reboot", m.screen(), "notes-after-reboot.png")
+            t.healthy()
+        finally:
+            m.close()
 
 
 def main():
@@ -246,7 +375,9 @@ def main():
         m = None
         try:
             m = Machine(a.arch, work)
-            run(m, a.shots)
+            apps(Suite(m, a.shots))
+            m.close()
+            persistence(a.arch, work, a.shots)
         except Failure as e:
             print("FAIL", e)
             print((m.serial() if m else "")[-3000:])

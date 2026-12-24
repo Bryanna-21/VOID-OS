@@ -13,7 +13,16 @@ use nebula_core::sched::MAX_CPUS;
 pub const HZ: u64 = 100;
 const HEAP_BYTES: u64 = 16 << 20;
 static INIT_PROGRAM: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/init.elf"));
-static SHELL_PROGRAM: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/shell.elf"));
+/// The launcher and the apps it starts.
+macro_rules! programs {
+    ($($name:literal),*) => {
+        [$((
+            concat!("sys/", $name).as_bytes(),
+            include_bytes!(concat!(env!("OUT_DIR"), "/", $name, ".elf")),
+        )),*]
+    };
+}
+static APPS: [(&[u8], &[u8]); 6] = programs!("shell", "about", "files", "calc", "paint", "notes");
 static PROBE_PROGRAM: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/probe.elf"));
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -224,7 +233,9 @@ pub extern "C" fn kmain(dtb_ptr: usize) -> ! {
     }
     install(b"sys/init", INIT_PROGRAM);
     install(b"sys/probe", PROBE_PROGRAM);
-    install(b"sys/shell", SHELL_PROGRAM);
+    for (name, data) in APPS {
+        install(name, data);
+    }
 
     let args = &info.bootargs[..info.bootargs_len];
     let started = match args {
@@ -249,8 +260,8 @@ pub extern "C" fn kmain(dtb_ptr: usize) -> ! {
     idle()
 }
 
-/// The home screen, when there is a screen to show it on. It may read files, not change
-/// them.
+/// The launcher, when there is a screen to show it on. It holds the display and the
+/// filesystem, and passes each app only the part it needs.
 fn start_shell(info: &BootInfo) {
     let Some((w, h, touch)) = display::init(info) else {
         return;
@@ -264,8 +275,9 @@ fn start_shell(info: &BootInfo) {
         rights,
         offset: 0,
     };
-    let files = cap(nebula_core::cap::Object::Fs, RIGHT_READ);
-    let screen = cap(nebula_core::cap::Object::Display, RIGHT_READ | RIGHT_WRITE);
+    let all = RIGHT_READ | RIGHT_WRITE | RIGHT_GRANT;
+    let files = cap(nebula_core::cap::Object::Fs, all);
+    let screen = cap(nebula_core::cap::Object::Display, all);
     let started = process::spawn_program(b"sys/shell", 0, Some(files), 6)
         .ok()
         .and_then(|pid| process::slot(pid & 0xff).as_mut())

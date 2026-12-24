@@ -2,10 +2,12 @@ use core::alloc::Layout;
 use nebula_core::abi::*;
 use nebula_core::bootfmt::*;
 use nebula_core::cap::{self, Cap, Object, Table};
+use nebula_core::edit;
 use nebula_core::elf::{self, ElfError};
 use nebula_core::fdt::{self, FdtError, GicKind, PsciConduit};
 use nebula_core::frame::{FrameAlloc, FrameError, PAGE};
 use nebula_core::fs::{BLOCK, Disk, Fs, FsError};
+use nebula_core::gfx::Rect;
 use nebula_core::heap::Heap;
 use nebula_core::ipc::{self, Endpoints, Message};
 use nebula_core::pt::{self, Kind};
@@ -785,4 +787,56 @@ fn calculator() {
     assert_eq!(run("1/0=C5"), "5");
     assert_eq!(run("999999999999*2="), "ERROR");
     assert_eq!(run("9999999999999999"), "999999999999");
+}
+
+#[test]
+fn keyboard_keys_are_distinct_and_stay_inside_their_area() {
+    let area = Rect {
+        x: 0,
+        y: 421,
+        w: 480,
+        h: 307,
+    };
+    let keys: Vec<(u8, Rect)> = (0..edit::KEYS).map(|i| edit::key(area, i)).collect();
+    for (i, (code, r)) in keys.iter().enumerate() {
+        assert!(r.x >= area.x && r.x + r.w <= area.x + area.w, "key {i}");
+        assert!(r.y >= area.y && r.y + r.h <= area.y + area.h, "key {i}");
+        for (other, o) in &keys[i + 1..] {
+            assert!(r.intersect(*o).is_none(), "{code} overlaps {other}");
+            assert_ne!(code, other);
+        }
+    }
+    for c in (b'A'..=b'Z').chain(b'0'..=b'9').chain(*b" \n-,.?") {
+        assert!(keys.iter().any(|k| k.0 == c), "no key for {c}");
+    }
+}
+
+#[test]
+fn note_edits_stays_in_bounds_and_wraps() {
+    let mut note = edit::Note::default();
+    note.press(edit::DELETE);
+    assert_eq!(note.text(), b"");
+    for &k in b"ABCD\nEF" {
+        note.press(k);
+    }
+    note.press(0);
+    note.press(200);
+    assert_eq!(note.text(), b"ABCD\nEF");
+    let lines: Vec<&[u8]> = note.lines(3).collect();
+    assert_eq!(lines, [&b"ABC"[..], b"D", b"EF"]);
+    note.press(edit::ENTER);
+    assert_eq!(note.lines(3).last(), Some(&b""[..]));
+    note.press(edit::DELETE);
+    assert_eq!(note.text(), b"ABCD\nEF");
+
+    for _ in 0..2 * edit::NOTE_MAX {
+        note.press(b'X');
+    }
+    assert_eq!(note.text().len(), edit::NOTE_MAX);
+    assert!(note.lines(0).count() > 0);
+
+    note.load(b"HI\x08\0\xffTHERE");
+    assert_eq!(note.text(), b"HITHERE");
+    note.load(&[b'A'; 5000]);
+    assert_eq!(note.text().len(), edit::NOTE_MAX);
 }

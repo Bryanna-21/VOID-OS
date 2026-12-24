@@ -1,4 +1,4 @@
-# Verification report (24 December 2026, screen and touch)
+# Verification report (25 December 2026, separate apps)
 
 Run in QEMU 8.2.2 with rustc 1.97.0 and Python 3.12.3. **Nothing was run on physical
 hardware.** The window mode was started without a visible window, and
@@ -6,13 +6,20 @@ hardware.** The window mode was started without a visible window, and
 
 | Check | Result | Log |
 |---|---|---|
-| Host tests (incl. SHA-512 and Ed25519 against OpenSSL and Wycheproof) | 33 of 33 pass | `logs/host-tests.log` |
+| Host tests (incl. SHA-512 and Ed25519 against OpenSSL and Wycheproof) | 35 of 35 pass | `logs/host-tests.log` |
 | On-boot self-test, AArch64 and ARMv7-A | all pass, each | `logs/boot-*.log` |
 | Bootloader scenarios, AArch64 and ARMv7-A | 25 of 25 pass each | `logs/bootloader-*.log` |
-| Screen and touch tests, AArch64 and ARMv7-A | 10 of 10 pass each | `logs/ui-*.log` |
+| Screen and touch tests, AArch64 and ARMv7-A | 16 of 16 pass each | `logs/ui-*.log` |
 | Matrix: 17 configurations, 3 rounds | 51 of 51 pass | `logs/matrix.log` |
+| Screen tests 3 more times each, held to one host core | pass | not logged |
 | `scripts/check.sh` (rustfmt, clippy `-D warnings`, no outside crates) | passes | not logged |
-| Workflow files with `actionlint` | no findings | not logged |
+
+## Screen tests
+
+Five apps open as their own processes; the calculator, drawing, keyboard and DEL work; a
+note survives reopening and a reboot; an app that reads kernel memory is stopped while the
+launcher carries on; free memory (to the MB) is unchanged after twelve more launches;
+Files cannot write with its read-only handle.
 
 ## Bootloader scenarios
 

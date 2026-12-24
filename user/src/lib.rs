@@ -7,10 +7,13 @@ pub use abi::*;
 
 #[path = "../../src/calc.rs"]
 pub mod calc;
+#[path = "../../src/edit.rs"]
+pub mod edit;
 #[path = "../../src/gfx.rs"]
 pub mod gfx;
 #[path = "../../src/touch.rs"]
 pub mod touch;
+pub mod ui;
 
 use core::fmt::{self, Write};
 
