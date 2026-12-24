@@ -241,6 +241,7 @@ pub extern "C" fn kmain(dtb_ptr: usize) -> ! {
         fatal("cannot start the first thread");
     }
     start_secondaries(&info);
+    storage::mark_boot_ok();
     arch::timer_arm(tick_reload());
     idle()
 }

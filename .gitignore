@@ -1,2 +1,4 @@
 /target
 /dist
+*.pem
+__pycache__/

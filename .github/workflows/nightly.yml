@@ -1,0 +1,19 @@
+# Scheduled and manual runs only happen from the repository's default branch.
+name: Nightly matrix
+on:
+  schedule:
+    - cron: "17 0 * * *" # 03:17 in Nairobi
+  workflow_dispatch:
+permissions:
+  contents: read
+
+jobs:
+  matrix:
+    name: CPUs, memory sizes, core counts
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - run: bash scripts/ci-run.sh "Install tools" bash scripts/setup-ci.sh
+      - run: bash scripts/ci-run.sh "Build" bash build.sh
+      - run: bash scripts/ci-run.sh "Matrix" env REPEAT=5 bash matrix.sh

@@ -52,40 +52,4 @@ PASS armv7    cortex-a7   mem=1G    smp=1                        -- done: 30 pas
 PASS armv7    cortex-a7   mem=1G    smp=2                        -- done: 30 passed, 0 failed --
 PASS armv7    cortex-a7   mem=2G    smp=8                        -- done: 30 passed, 0 failed --
 PASS armv7    cortex-a15  mem=1G    smp=4 ,virtualization=on     -- done: 30 passed, 0 failed --
-== round 4
-PASS aarch64  cortex-a53  mem=1G    smp=4                        -- done: 30 passed, 0 failed --
-PASS aarch64  cortex-a57  mem=1G    smp=4                        -- done: 30 passed, 0 failed --
-PASS aarch64  cortex-a72  mem=1G    smp=4                        -- done: 30 passed, 0 failed --
-PASS aarch64  cortex-a53  mem=1G    smp=1                        -- done: 30 passed, 0 failed --
-PASS aarch64  cortex-a53  mem=1G    smp=2                        -- done: 30 passed, 0 failed --
-PASS aarch64  cortex-a53  mem=1536M smp=8                        -- done: 30 passed, 0 failed --
-PASS aarch64  cortex-a53  mem=4G    smp=8                        -- done: 30 passed, 0 failed --
-PASS aarch64  cortex-a53  mem=6G    smp=4                        -- done: 30 passed, 0 failed --
-PASS aarch64  cortex-a53  mem=1G    smp=4 ,gic-version=3         -- done: 30 passed, 0 failed --
-PASS aarch64  cortex-a53  mem=1G    smp=4 ,virtualization=on     -- done: 30 passed, 0 failed --
-PASS aarch64  cortex-a53  mem=1G    smp=4 ,virtualization=on,gic-version=3 -- done: 30 passed, 0 failed --
-PASS armv7    cortex-a7   mem=1G    smp=4                        -- done: 30 passed, 0 failed --
-PASS armv7    cortex-a15  mem=1G    smp=4                        -- done: 30 passed, 0 failed --
-PASS armv7    cortex-a7   mem=1G    smp=1                        -- done: 30 passed, 0 failed --
-PASS armv7    cortex-a7   mem=1G    smp=2                        -- done: 30 passed, 0 failed --
-PASS armv7    cortex-a7   mem=2G    smp=8                        -- done: 30 passed, 0 failed --
-PASS armv7    cortex-a15  mem=1G    smp=4 ,virtualization=on     -- done: 30 passed, 0 failed --
-== round 5
-PASS aarch64  cortex-a53  mem=1G    smp=4                        -- done: 30 passed, 0 failed --
-PASS aarch64  cortex-a57  mem=1G    smp=4                        -- done: 30 passed, 0 failed --
-PASS aarch64  cortex-a72  mem=1G    smp=4                        -- done: 30 passed, 0 failed --
-PASS aarch64  cortex-a53  mem=1G    smp=1                        -- done: 30 passed, 0 failed --
-PASS aarch64  cortex-a53  mem=1G    smp=2                        -- done: 30 passed, 0 failed --
-PASS aarch64  cortex-a53  mem=1536M smp=8                        -- done: 30 passed, 0 failed --
-PASS aarch64  cortex-a53  mem=4G    smp=8                        -- done: 30 passed, 0 failed --
-PASS aarch64  cortex-a53  mem=6G    smp=4                        -- done: 30 passed, 0 failed --
-PASS aarch64  cortex-a53  mem=1G    smp=4 ,gic-version=3         -- done: 30 passed, 0 failed --
-PASS aarch64  cortex-a53  mem=1G    smp=4 ,virtualization=on     -- done: 30 passed, 0 failed --
-PASS aarch64  cortex-a53  mem=1G    smp=4 ,virtualization=on,gic-version=3 -- done: 30 passed, 0 failed --
-PASS armv7    cortex-a7   mem=1G    smp=4                        -- done: 30 passed, 0 failed --
-PASS armv7    cortex-a15  mem=1G    smp=4                        -- done: 30 passed, 0 failed --
-PASS armv7    cortex-a7   mem=1G    smp=1                        -- done: 30 passed, 0 failed --
-PASS armv7    cortex-a7   mem=1G    smp=2                        -- done: 30 passed, 0 failed --
-PASS armv7    cortex-a7   mem=2G    smp=8                        -- done: 30 passed, 0 failed --
-PASS armv7    cortex-a15  mem=1G    smp=4 ,virtualization=on     -- done: 30 passed, 0 failed --
-matrix: 85 passed, 0 failed
+matrix: 51 passed, 0 failed

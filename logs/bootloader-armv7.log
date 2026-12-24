@@ -1,0 +1,26 @@
+PASS loader starts slot A
+PASS kernel passes its self-test when started by the loader
+PASS kernel marks the slot good
+PASS success is recorded on disk
+PASS hanging update, attempt 1 uses slot B
+PASS hanging update, attempt 2 uses slot B
+PASS hanging update, attempt 3 uses slot B
+PASS after three failures the loader returns to slot A
+PASS and the system works
+PASS good update boots from slot B
+PASS and is marked good
+PASS damaged image is detected
+PASS loader falls back to slot A
+PASS with both damaged nothing is started
+PASS boot disk found beside a data disk (boot disk first)
+PASS kernel passes with both disks (boot disk first)
+PASS boot disk found beside a data disk (boot disk second)
+PASS kernel passes with both disks (boot disk second)
+PASS a signed image boots
+PASS and passes its self-test
+PASS and is marked good
+PASS an image signed with another key is refused
+PASS and the previous one is used
+PASS an unsigned image is refused
+PASS and the previous one is used again
+boot tests (armv7): all passed

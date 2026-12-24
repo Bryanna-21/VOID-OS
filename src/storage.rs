@@ -1,6 +1,7 @@
 //! The root filesystem: on a virtio disk if there is one, otherwise in RAM.
 use crate::memory;
-use crate::virt::VirtioBlk;
+use crate::virtio_blk::VirtioBlk;
+use nebula_core::bootfmt::{self, Control, Sectors};
 use nebula_core::fdt::BootInfo;
 use nebula_core::frame::PAGE;
 use nebula_core::fs::{BLOCK, Disk, Fs, FsError};
@@ -58,13 +59,64 @@ fn ram_disk() -> Option<Media> {
     }
 }
 
+/// The disk the bootloader started us from, if any.
+static mut BOOT: Option<VirtioBlk> = None;
+
+impl Sectors for VirtioBlk {
+    fn read(&mut self, n: u64, buf: &mut [u8; BLOCK]) -> bool {
+        self.transfer(n, buf, false)
+    }
+    fn write(&mut self, n: u64, buf: &[u8; BLOCK]) -> bool {
+        let mut copy = *buf;
+        self.transfer(n, &mut copy, true)
+    }
+}
+
+/// Tell the bootloader that the slot it last tried works.
+pub fn mark_boot_ok() {
+    // SAFETY: single-CPU boot.
+    if let Some(d) = unsafe { (*(&raw mut BOOT)).as_mut() }
+        && let Some(mut c) = Control::load(d)
+    {
+        let slot = c.last as usize;
+        if c.mark_successful() && c.store(d) {
+            kprintln!("boot: slot {} marked good", bootfmt::slot_name(slot));
+        }
+    }
+}
+
+/// Sort the virtio disks into the boot disk and the first other one.
+fn find_disks(info: &BootInfo) -> Result<Option<VirtioBlk>, &'static str> {
+    let mut page = memory::zeroed_frame().ok_or("out of memory")?;
+    let mut root = None;
+    for &a in &info.virtio[..info.virtio_count] {
+        if a >= crate::virt::RAM_BASE {
+            continue;
+        }
+        let Some(mut d) = VirtioBlk::probe(a, page) else {
+            continue;
+        };
+        let mut first = [0u8; BLOCK];
+        let is_boot = d.transfer(0, &mut first, false) && bootfmt::is_boot_disk(&first);
+        // SAFETY: single-CPU boot.
+        let boot = unsafe { &mut *(&raw mut BOOT) };
+        if is_boot && boot.is_none() {
+            *boot = Some(d);
+        } else if !is_boot && root.is_none() {
+            root = Some(d);
+        } else {
+            d.reset();
+            continue;
+        }
+        // The device keeps its queue page; the next one needs another.
+        page = memory::zeroed_frame().ok_or("out of memory")?;
+    }
+    Ok(root)
+}
+
 /// A blank disk is formatted; a disk holding anything else is left untouched.
 pub fn init(info: &BootInfo) -> Result<&'static str, &'static str> {
-    let page = memory::zeroed_frame().ok_or("out of memory")?;
-    let disk = info.virtio[..info.virtio_count]
-        .iter()
-        .filter(|&&a| a < crate::virt::RAM_BASE)
-        .find_map(|&a| VirtioBlk::probe(a, page));
+    let disk = find_disks(info)?;
     let (media, what) = match disk {
         Some(v) => (Media::Virtio(v), "virtio disk"),
         None => (ram_disk().ok_or("no memory for a RAM disk")?, "RAM disk"),

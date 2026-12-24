@@ -40,3 +40,5 @@ mod sync;
 mod syscall;
 #[cfg(target_os = "none")]
 mod virt;
+#[cfg(target_os = "none")]
+mod virtio_blk;

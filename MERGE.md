@@ -1,15 +1,11 @@
-# Merging 0.2.0 into 0.1.0
+# Fixing the bootloader tests on GitHub
 
-This archive holds only the new and changed files. From the folder that contains
-`nebula-mobile/` (your unzipped 0.1.0):
+On your `bootloader` branch:
 
-    unzip -o nebula-mobile-0.2.0-overlay.zip
-
-Using git, commit 0.1.0 first and unzip on a new branch so you can review the difference.
-
-These 0.1.0 files are no longer used. They do no harm if left, and you can delete them:
-
-- src/uaccess.rs
-- src/arch/a64_user.S
-- src/arch/a32_user.S
-- logs/gicv3-refusal.log
+```sh
+git switch bootloader
+unzip -o /c/Users/bryan/Downloads/void-os-ci-fix.zip
+git add -A
+git commit -m "Fix mkboot.py arguments on Python before 3.13"
+git push
+```
