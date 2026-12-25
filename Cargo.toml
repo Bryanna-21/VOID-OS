@@ -1,20 +1,9 @@
-[package]
-name = "nebula-mobile"
-version = "0.2.0"
-edition = "2024"
-license = "Apache-2.0"
-description = "Nebula Mobile: AArch64 and ARMv7-A kernel (QEMU virt verified)"
-build = "build.rs"
-
-[lib]
-name = "nebula_core"
-path = "src/lib.rs"
-
-[[bin]]
-name = "nebula-mobile"
-path = "src/main.rs"
-test = false
-bench = false
+# Nebula Mobile. `kernel/` is in this workspace. `userspace/` (programs that run on the
+# OS) and `boot/` (the bootloader) are workspaces of their own, built by ./build.sh.
+[workspace]
+resolver = "3"
+members = ["kernel"]
+exclude = ["boot", "userspace"]
 
 [profile.dev]
 panic = "abort"

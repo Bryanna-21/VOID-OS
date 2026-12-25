@@ -1,0 +1,10 @@
+[package]
+name = "init"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Process 1: checks the root filesystem and starts the shell and launcher"
+build = "../link.rs"
+
+[dependencies]
+libos = { path = "../libos" }

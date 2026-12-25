@@ -1,4 +1,4 @@
-Nebula Mobile 0.2.0 (ARMv7-A) - privilege level 1
+Nebula Mobile 0.3.0 (ARMv7-A) - privilege level 1
 dtb: 1048576 bytes  ram: 0x40000000+1024 MiB  cpus: 4  psci: Hvc
 mmu: on, 1024 MiB mapped
 memory: 1006 MiB free, 16 MiB kernel heap
@@ -30,7 +30,7 @@ cpus online: 4
 [ ok ] threads ran on every online CPU
 [ ok ] kernel lock makes shared updates exact
 [ ok ] 100 thread lifetimes leak no frames
-init: pid 265, 4 cpu(s), 1024 MiB RAM
+selftest: pid 265, 4 cpu(s), 1024 MiB RAM
 [ ok ] user: map 64 pages
 [ ok ] user: new memory is zeroed
 [ ok ] user: mapped memory holds data
@@ -69,9 +69,9 @@ boot count: 1
 [ ok ] user: server exits cleanly
 [ ok ] user: receive with no possible sender fails
 [ ok ] user: a transferred handle cannot gain rights
-init: 37 passed, 0 failed
-[ ok ] init and its user-space tests succeed
-init: pid 6153, 4 cpu(s), 1024 MiB RAM
+selftest: 37 passed, 0 failed
+[ ok ] the user-space tests succeed
+selftest: pid 6153, 4 cpu(s), 1024 MiB RAM
 [ ok ] user: map 64 pages
 [ ok ] user: new memory is zeroed
 [ ok ] user: mapped memory holds data
@@ -110,7 +110,7 @@ boot count: 2
 [ ok ] user: server exits cleanly
 [ ok ] user: receive with no possible sender fails
 [ ok ] user: a transferred handle cannot gain rights
-init: 37 passed, 0 failed
+selftest: 37 passed, 0 failed
 [ ok ] they succeed a second time
 [ ok ] processes, pages and tables are all reclaimed
 [ ok ] filesystem still has space

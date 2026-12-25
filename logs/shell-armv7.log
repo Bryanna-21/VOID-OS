@@ -1,0 +1,15 @@
+PASS init starts the recovery shell
+PASS help lists the commands
+PASS ls shows the system programs
+PASS write and cat round-trip a file
+PASS rm removes the file
+PASS system files cannot be overwritten
+PASS backspace edits the line
+PASS mistakes are reported
+PASS info, mem and uptime report
+PASS run starts programs without permissions
+PASS the user-space self-test passes from the shell
+PASS no panics or failures
+PASS init restarts a failing launcher five times, then gives up
+PASS the recovery shell still works without the launcher
+shell tests (armv7): all passed

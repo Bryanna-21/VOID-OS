@@ -4,6 +4,7 @@
 Usage: tools/ui-test.py aarch64|armv7 [--shots DIR]     (run ./build.sh first)
 """
 import argparse
+import collections
 import json
 import os
 import socket
@@ -24,7 +25,7 @@ ICONS = [(0x2F, 0x80, 0xED), (0x27, 0xAE, 0x60), (0xF2, 0x99, 0x4A), (0xEB, 0x57
 BANNER = (0x80, 0x20, 0x30)
 WHITE = (0xF0, 0xF4, 0xFF)
 
-# The same geometry as the programs in user/src.
+# The same geometry as the programs in userspace/.
 TOP, BOTTOM = 44, 72
 BODY = H - TOP - BOTTOM
 ABOUT, FILES, CALC, PAINT, NOTES = range(5)
@@ -74,8 +75,9 @@ class Failure(Exception):
 
 
 class Machine:
-    def __init__(self, arch, work, disk=None):
+    def __init__(self, arch, work, disk=None, size=(W, H), extra=()):
         self.work = work
+        self.size = size
         self.log = os.path.join(work, "serial.log")
         sock = os.path.join(work, "qmp.sock")
         for stale in (self.log, sock):
@@ -92,9 +94,9 @@ class Machine:
             [qemu, "-machine", "virt,gic-version=2", "-cpu", cpu, "-m", "1G", "-smp", "4",
              "-display", "none", "-monitor", "none", "-nic", "none", "-kernel", kernel,
              "-global", "virtio-mmio.force-legacy=false",
-             "-device", f"virtio-gpu-device,xres={W},yres={H}",
+             "-device", f"virtio-gpu-device,xres={size[0]},yres={size[1]}",
              "-device", "virtio-tablet-device",
-             "-serial", f"file:{self.log}", "-qmp", f"unix:{sock},server=on,wait=off", *drive],
+             "-serial", f"file:{self.log}", "-qmp", f"unix:{sock},server=on,wait=off", *drive, *extra],
             stdout=subprocess.DEVNULL)
         deadline = time.monotonic() + PATIENCE
         while True:
@@ -154,7 +156,7 @@ class Machine:
         self.command("screendump", filename=path)
         with open(path, "rb") as f:
             magic, size, _, pixels = f.read().split(b"\n", 3)
-        if magic != b"P6" or size != f"{W} {H}".encode():
+        if magic != b"P6" or size != "{} {}".format(*self.size).encode():
             raise Failure(f"unexpected screen: {magic!r} {size!r}")
         return pixels
 
@@ -184,12 +186,12 @@ def count(shot, rect, colour):
     return sum(pixel(shot, i, j) == colour for j in range(y, y + h) for i in range(x, x + w))
 
 
-def save_png(path, shot):
+def save_png(path, shot, width=W, height=H):
     def chunk(kind, data):
         return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
-    rows = b"".join(b"\0" + shot[y * W * 3:(y + 1) * W * 3] for y in range(H))
+    rows = b"".join(b"\0" + shot[y * width * 3:(y + 1) * width * 3] for y in range(height))
     with open(path, "wb") as f:
-        f.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", W, H, 8, 2, 0, 0, 0))
+        f.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
                 + chunk(b"IDAT", zlib.compress(rows, 9)) + chunk(b"IEND", b""))
 
 
@@ -217,9 +219,9 @@ class Suite:
     def open(self, app):
         """Tap an icon and wait until the app has drawn its own screen."""
         m, name = self.m, NAMES[app]
-        before = m.serial().count(f"shell: started {name} ")
+        before = m.serial().count(f"launcher: started {name} ")
         m.tap(icon(app))
-        m.wait_line(f"shell: started {name} ", before + 1)
+        m.wait_line(f"launcher: started {name} ", before + 1)
         return m.until(f"{name} not drawn",
                        lambda s: not home_shown(s) and pixel(s, *middle(HOME)) != BACKGROUND
                        and count(s, (0, 0, 200, TOP), WHITE) > 20
@@ -227,21 +229,21 @@ class Suite:
 
     def leave(self, app):
         m, name = self.m, NAMES[app]
-        before = m.serial().count(f"shell: {name} ended with 0")
+        before = m.serial().count(f"launcher: {name} ended with 0")
         m.tap(HOME)
-        m.wait_line(f"shell: {name} ended with 0", before + 1)
+        m.wait_line(f"launcher: {name} ended with 0", before + 1)
         m.until("no home screen", home_shown)
 
     def healthy(self):
         log = self.m.serial()
-        for bad in ("PANIC", "FATAL", "shell: FAIL", "files: FAIL", "about: FAIL"):
+        for bad in ("PANIC", "FATAL", "launcher: FAIL", "init: giving up", "files: FAIL", "about: FAIL"):
             if bad in log:
                 raise Failure(f"the log contains {bad}")
 
 
 def apps(t):
     m = t.m
-    m.wait_line("shell: ready")
+    m.wait_line("launcher: ready")
     t.check("the kernel found the screen and touch input"
             if f"display: {W}x{H}, touch" in m.serial() else "home screen started")
     t.check("home screen shows five apps", m.until("no home screen", home_shown), "home.png")
@@ -311,9 +313,9 @@ def apps(t):
     t.open(ABOUT)
     m.tap(CRASH)
     m.wait_line("about: reading kernel memory on purpose")
-    m.wait_line("shell: ABOUT ended with ")
-    m.wait_line("shell: ABOUT ended with ", 2)
-    ended = m.serial().rsplit("shell: ABOUT ended with ", 1)[1].split()[0]
+    m.wait_line("launcher: ABOUT ended with ")
+    m.wait_line("launcher: ABOUT ended with ", 2)
+    ended = m.serial().rsplit("launcher: ABOUT ended with ", 1)[1].split()[0]
     if ended == "0":
         raise Failure("the crash was reported as a normal exit")
     shot = m.until("the launcher did not come back with a warning",
@@ -347,7 +349,7 @@ def persistence(arch, work, shots):
         m = Machine(arch, work, disk)
         try:
             t = Suite(m, shots)
-            m.wait_line("shell: ready")
+            m.wait_line("launcher: ready")
             m.until("no home screen", home_shown)
             t.open(NOTES)
             m.wait_line(f"notes: loaded {expected} characters")
@@ -359,6 +361,38 @@ def persistence(arch, work, shots):
             else:
                 t.check("the note survives a reboot", m.screen(), "notes-after-reboot.png")
             t.healthy()
+        finally:
+            m.close()
+
+
+def colours(shot):
+    """How many pixels of each colour, whatever the screen size."""
+    return collections.Counter(shot[i:i + 3] for i in range(0, len(shot), 3))
+
+
+def kernel_screens(arch, work, shots):
+    """The kernel's own messages on the screen: the boot log and the fatal error."""
+    cases = [
+        # Too small for the launcher, so nothing draws over the boot messages.
+        ("the boot log is shown on the screen", (300, 400), (), "init: giving up on launcher",
+         (0x05, 0x08, 0x10), "boot-log.png"),
+        ("a fatal error is shown on the screen", (W, H), ("-append", "overflow"),
+         "KERNEL STACK OVERFLOW", (0x50, 0x10, 0x18), "fatal.png"),
+    ]
+    for name, size, extra, line, background, file in cases:
+        m = Machine(arch, work, size=size, extra=extra)
+        try:
+            m.wait_line(line)
+
+            def shown(s):
+                c = colours(s)
+                return (c[bytes(background)] > size[0] * size[1] // 2
+                        and c[bytes(WHITE)] > 1000)
+
+            shot = m.until(name, shown)
+            print("PASS", name, flush=True)
+            if shots:
+                save_png(os.path.join(shots, file), shot, *size)
         finally:
             m.close()
 
@@ -378,6 +412,8 @@ def main():
             apps(Suite(m, a.shots))
             m.close()
             persistence(a.arch, work, a.shots)
+            m = None
+            kernel_screens(a.arch, work, a.shots)
         except Failure as e:
             print("FAIL", e)
             print((m.serial() if m else "")[-3000:])

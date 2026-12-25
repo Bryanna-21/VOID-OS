@@ -1,0 +1,7 @@
+# The toolchain CI uses. It is a stable release; the build sets RUSTC_BOOTSTRAP=1 to
+# compile the standard library for the bare-metal targets from source.
+[toolchain]
+channel = "1.97.0"
+components = ["rust-src", "llvm-tools", "rustfmt", "clippy"]
+targets = ["aarch64-unknown-none-softfloat", "armv7a-none-eabi"]
+profile = "minimal"

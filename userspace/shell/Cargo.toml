@@ -1,0 +1,10 @@
+[package]
+name = "shell"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Serial recovery and diagnostic shell"
+build = "../link.rs"
+
+[dependencies]
+libos = { path = "../libos" }
