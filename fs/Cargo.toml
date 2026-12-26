@@ -1,0 +1,12 @@
+[package]
+name = "nebula-fs"
+version = "0.3.0"
+edition = "2024"
+license = "Apache-2.0"
+description = "Virtual filesystem, block cache, NebFS, FAT32 and ext2"
+
+[lib]
+name = "nebula_fs"
+
+[dependencies]
+nebula-drivers = { path = "../drivers" }

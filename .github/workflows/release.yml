@@ -23,6 +23,7 @@ jobs:
             bash scripts/ci-run.sh "Kernel self-test $a" bash run.sh "$a"
             bash scripts/ci-run.sh "Bootloader tests $a" bash tools/boot-test.sh "$a"
             bash scripts/ci-run.sh "Shell tests $a" python3 tools/shell-test.py "$a"
+            bash scripts/ci-run.sh "Disk tests $a" python3 tools/disk-test.py "$a"
             bash scripts/ci-run.sh "Screen tests $a" python3 tools/ui-test.py "$a"
           done
       # Set the repository variable NEBULA_BOOT_PUBKEY (from `mkboot.py pubkey`) to ship a

@@ -1,17 +1,17 @@
-# Moving to the `kernel/` and `userspace/` layout
+# Adding the filesystems
 
-The zip holds only new and changed files, with paths from the repository root. Unzipping
-cannot delete or move anything, so the old directories are removed first. Start from a
-clean working tree.
+The zip holds only new and changed files, with paths from the repository root. One file
+moved (`kernel/src/fs/nebfs.rs` is now `fs/src/nebfs.rs`), so remove the old one first.
 
 ```sh
-git switch nebula-kernel-0.2.0
-git pull origin nebula-kernel-0.2.0
-git switch -c layout
-git rm -rq src user tests build.rs linker-a32.ld linker-a64.ld
-unzip -o /c/Users/bryan/Downloads/void-os-layout.zip
-git add -A
-git update-index --chmod=+x tools/qemu-run.sh tools/shell-test.py
-git commit -m "Split into kernel/ and userspace/; add init and recovery shell"
-git push -u origin layout
+cd /c/Users/bryan/Downloads &&
+git clone -b nebula-kernel-0.2.0 https://github.com/Bryanna-21/VOID-OS.git void-os-filesystems &&
+cd void-os-filesystems &&
+git switch -c filesystems &&
+git rm -q kernel/src/fs/nebfs.rs &&
+unzip -oq ../void-os-fs.zip &&
+git add -A &&
+git update-index --chmod=+x tools/disk-test.py &&
+git commit -qm "Add fs crate: VFS, FAT32, ext2; stop formatting ext2 disks" &&
+git -c http.version=HTTP/1.1 push -u origin filesystems
 ```

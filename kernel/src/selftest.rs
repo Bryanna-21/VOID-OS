@@ -293,8 +293,8 @@ fn user_space() {
         "processes, pages and tables are all reclaimed",
         before == balance(),
     );
-    let free = locked(|| storage::fs().free_blocks()).unwrap_or(0);
-    check("filesystem still has space", free > 100);
+    let free = locked(|| storage::fs().free_bytes()).unwrap_or(0);
+    check("filesystem still has space", free > 50 * 1024);
 }
 
 pub extern "C" fn overflow(_: usize) {

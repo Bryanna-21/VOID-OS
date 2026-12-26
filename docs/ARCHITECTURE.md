@@ -7,6 +7,8 @@
 | `kernel/` | EL1 (PL1 on ARMv7) | the kernel |
 | `userspace/` | EL0 (PL0) | `libos`, `init`, `shell`, `launcher` and the apps |
 | `boot/` | before the kernel | Nebula Boot, see `BOOTLOADER.md` |
+| `fs/` | in the kernel, and in host tests | VFS, block cache, NebFS, FAT32, ext2 |
+| `drivers/` | in the kernel, and in host tests | so far: the block device interface and partition tables |
 
 `kernel/src` is one package with two targets. The library (`lib.rs`) is the logic that
 needs no hardware, so it is unit-tested on the development machine. The binary (`main.rs`)
@@ -20,12 +22,22 @@ subsystem.
 | Programs | `loader/elf.rs` | `loader/mod.rs` |
 | IPC | `ipc/cap.rs`, `ipc/queue.rs` | |
 | System calls | `syscall/abi.rs`, `error.rs` | `syscall/mod.rs`, `table.rs`, `handlers.rs` |
-| Files | `fs/nebfs.rs` | `fs/storage.rs` |
+| Files | the `fs/` crate | `fs/storage.rs` |
 | Processor | | `arch/aarch64/`, `arch/armv7/` |
 | Devices | | `drivers/`, `console.rs` |
 
-The drivers and the filesystem still live inside the kernel. They move to their own
-`drivers/` and `fs/` crates when those are built.
+The hardware drivers still live inside the kernel. They move to `drivers/` as that crate is
+built.
+
+## Files and disks
+
+The root filesystem is NebFS. It is taken from the first disk that already holds it, else
+the first blank disk is formatted, else it is kept in memory. A disk counts as blank only
+if its first 68 KiB are zero.
+
+FAT32 and ext2 volumes, on a whole disk or in GPT or MBR partitions, appear as
+`mnt/disk1/`, `mnt/disk2/` and so on. Disks holding anything else are never written.
+Numbers follow the order in which the machine presents the disks.
 
 ## Boot
 
@@ -73,6 +85,14 @@ yet.
 ## Limits
 
 - QEMU `virt` only.
+- A path is at most 56 bytes, including `mnt/diskN/`. Longer files exist but cannot be named.
+- ext4 and journals that need replay are refused. ext2 files written here stop at 2 GiB.
+- Extended (logical) MBR partitions and symbolic links are not followed.
+- No clock yet: changed files are dated 1 January 2026.
+- Listing a volume with thousands of files is slow.
+- No filesystem here has a journal. Power loss while writing can leave a volume needing
+  `fsck`.
+- At most 4096 different files can be opened between boots unless some are removed.
 - A frozen app cannot be closed; there is no call to stop another process.
 - The shell reads the serial port by polling.
 - The heap is our own; the project uses no third-party crates.

@@ -1,19 +1,60 @@
-    Finished `test` profile [optimized + debuginfo] target(s) in 0.03s
-     Running unittests src/lib.rs (target/x86_64-unknown-linux-gnu/debug/deps/nebula_core-90f46d4d1932021f)
+    Finished `test` profile [optimized + debuginfo] target(s) in 0.04s
+     Running unittests src/lib.rs (target/x86_64-unknown-linux-gnu/debug/deps/nebula_drivers-f80f33131810bc31)
+
+running 3 tests
+test storage::block::tests::crc_known_answer ... ok
+test storage::block::tests::mbr_entries_are_checked ... ok
+test storage::block::tests::partitions_stay_inside_their_range ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/x86_64-unknown-linux-gnu/debug/deps/nebula_fs-2cccbcdacb90afae)
 
 running 0 tests
 
 test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
-     Running tests/host.rs (target/x86_64-unknown-linux-gnu/debug/deps/host-1ec3bd1b4bd794eb)
+     Running tests/disks.rs (target/x86_64-unknown-linux-gnu/debug/deps/disks-88d2b82390b03f81)
 
-running 34 tests
+running 12 tests
+test cache_is_write_through_and_bounded ... ok
+test ext2_full_disk_stays_consistent ... ok
+test ext2_reads_what_linux_tools_wrote ... ok
+test ext2_refuses_what_it_does_not_understand ... ok
+test ext2_writes_pass_e2fsck ... ok
+test fat32_full_disk_stays_consistent ... ok
+test fat32_reads_what_linux_tools_wrote ... ok
+test fat32_writes_pass_fsck ... ok
+test gpt_tables_written_by_sfdisk_are_read ... ok
+test random_operations_match_a_model ... ok
+test vfs_joins_volumes_and_handles_go_stale ... ok
+test damaged_volumes_do_not_panic ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 12.41s
+
+     Running tests/nebfs.rs (target/x86_64-unknown-linux-gnu/debug/deps/nebfs-c9cff041c38c5809)
+
+running 2 tests
+test fs_full_disk_bad_input_and_power_cut ... ok
+test fs_create_write_read_persist_remove ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running unittests src/lib.rs (target/x86_64-unknown-linux-gnu/debug/deps/nebula_core-44169d7bcd643312)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/host.rs (target/x86_64-unknown-linux-gnu/debug/deps/host-e9dab48bfa776c1f)
+
+running 32 tests
 test boot_control_survives_a_torn_write ... ok
 test armv7_descriptors_match_architecture_bits ... ok
 test boot_slots_try_then_fall_back ... ok
-test boot_image_is_verified ... ok
-test drawing_stays_inside_the_canvas ... ok
 test capabilities_only_lose_rights ... ok
+test drawing_stays_inside_the_canvas ... ok
+test boot_image_is_verified ... ok
 test elf_accepts_valid_and_rejects_hostile ... ok
 test every_error_has_its_own_abi_code ... ok
 test fdt_fuzz_bitflips_never_panic ... ok
@@ -27,8 +68,6 @@ test frames_alloc_free_reuse_and_double_free ... ok
 test frames_contiguous_respects_fragmentation ... ok
 test frames_exhaustion_and_padding_bits_never_handed_out ... ok
 test frames_reserve_marks_range ... ok
-test fs_create_write_read_persist_remove ... ok
-test fs_full_disk_bad_input_and_power_cut ... ok
 test heap_alloc_align_coalesce_exhaust ... ok
 test ipc_queue_order_bounds_and_lifetime ... ok
 test pt_never_write_and_execute ... ok
@@ -43,7 +82,7 @@ test touches_are_assembled_scaled_and_packed ... ok
 test user_pages_are_el0_only_where_intended ... ok
 test ed25519_matches_wycheproof_and_openssl ... ok
 
-test result: ok. 34 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.77s
+test result: ok. 32 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.83s
 
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.03s
      Running unittests src/lib.rs (target/host-user/x86_64-unknown-linux-gnu/debug/deps/libos-75a33386fdfb2139)
@@ -51,9 +90,9 @@ test result: ok. 34 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fin
 running 5 tests
 test calc::tests::calculator ... ok
 test edit::tests::keyboard_keys_are_distinct_and_stay_inside_their_area ... ok
-test edit::tests::note_edits_stays_in_bounds_and_wraps ... ok
 test io::tests::line_editing ... ok
 test io::tests::words ... ok
+test edit::tests::note_edits_stays_in_bounds_and_wraps ... ok
 
 test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 

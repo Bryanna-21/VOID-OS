@@ -16,3 +16,7 @@ name = "nebula-mobile"
 path = "src/main.rs"
 test = false
 bench = false
+
+[dependencies]
+nebula-drivers = { path = "../drivers" }
+nebula-fs = { path = "../fs" }

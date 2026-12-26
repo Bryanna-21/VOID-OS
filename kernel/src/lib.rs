@@ -14,8 +14,6 @@ pub mod error;
 pub mod fdt;
 #[path = "mm/frame.rs"]
 pub mod frame;
-#[path = "fs/nebfs.rs"]
-pub mod fs;
 pub mod gfx;
 #[path = "mm/heap.rs"]
 pub mod heap;

@@ -3,5 +3,20 @@
 version = 4
 
 [[package]]
+name = "nebula-drivers"
+version = "0.3.0"
+
+[[package]]
+name = "nebula-fs"
+version = "0.3.0"
+dependencies = [
+ "nebula-drivers",
+]
+
+[[package]]
 name = "nebula-mobile"
 version = "0.3.0"
+dependencies = [
+ "nebula-drivers",
+ "nebula-fs",
+]
