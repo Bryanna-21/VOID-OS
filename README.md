@@ -10,7 +10,8 @@ third-party crates.
 
 | Part | State |
 |---|---|
-| Kernel | Multi-core, per-process address spaces, ELF user programs, capabilities, IPC, NebFS on virtio storage, GICv2/v3, PSCI |
+| Kernel | Multi-core, per-process address spaces, ELF user programs, capabilities, IPC, virtio storage, GICv2/v3, PSCI |
+| Filesystems | NebFS as root; FAT32 and ext2 volumes, also in GPT or MBR partitions, under `mnt/` |
 | Bootloader | A/B slots with automatic fallback, SHA-256 checks and optional Ed25519 signatures; see `docs/BOOTLOADER.md` |
 | Screen and touch | virtio display and tablet; see `docs/DISPLAY.md` |
 | Userspace | `init`, a serial recovery shell, a launcher, and About, Files, Calc, Paint and Notes, each its own process |
@@ -22,7 +23,8 @@ installing apps and running them in the background. The plan is in `docs/ROADMAP
 ## Build and run
 
 Needs Rust 1.97.0 with `rust-src` (`rust-toolchain.toml` asks rustup for it),
-`llvm-objcopy`, Python 3 and QEMU (`qemu-system-aarch64`, `qemu-system-arm`; tested with
+`llvm-objcopy`, Python 3, the disk tools used by the tests (`dosfstools`, `mtools`,
+`e2fsprogs`, `fdisk`) and QEMU (`qemu-system-aarch64`, `qemu-system-arm`; tested with
 8.2.2). Use Linux or WSL.
 
 ```sh
@@ -34,6 +36,7 @@ scripts/check.sh              # format, lint, host tests; run before pushing
 python3 tools/ui-test.py aarch64     # tap the screen automatically
 python3 tools/shell-test.py aarch64  # drive init and the shell
 tools/boot-test.sh aarch64    # bootloader scenarios
+python3 tools/disk-test.py aarch64   # FAT32, ext2 and partitioned disks
 ./matrix.sh                   # CPUs, RAM sizes, core counts
 ```
 
@@ -47,6 +50,8 @@ run the unit tests by hand: `cargo test --target x86_64-unknown-linux-gnu`.
 ```
 kernel/      the kernel; see docs/ARCHITECTURE.md
 userspace/   libos, init, shell, launcher and apps
+fs/          filesystems
+drivers/     device drivers (so far: block devices and partitions)
 boot/        Nebula Boot, one board file per hardware target
 tools/       boot disk tool and QEMU tests
 scripts/     local and CI checks

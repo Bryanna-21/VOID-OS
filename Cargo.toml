@@ -2,7 +2,7 @@
 # OS) and `boot/` (the bootloader) are workspaces of their own, built by ./build.sh.
 [workspace]
 resolver = "3"
-members = ["kernel"]
+members = ["kernel", "drivers", "fs"]
 exclude = ["boot", "userspace"]
 
 [profile.dev]

@@ -9,6 +9,7 @@
 - Screen and touch, launcher, keyboard, five apps in separate processes
 - `init` and a serial recovery shell; kernel and userspace split into their own trees
 - Automated tests and release workflows
+- Filesystems in their own crate: NebFS, FAT32 and ext2, with GPT and MBR partitions
 
 ## Plan
 

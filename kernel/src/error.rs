@@ -1,8 +1,8 @@
 //! The one error type of the kernel. Kernel code returns it instead of panicking; at the
 //! system call boundary it becomes one of the negative `E_*` numbers of the ABI.
 use crate::abi::*;
-use crate::fs::FsError;
 use core::fmt;
+use nebula_fs::FsError;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum KernelError {
@@ -73,8 +73,14 @@ impl From<FsError> for KernelError {
         match e {
             FsError::NotFound => KernelError::NotFound,
             FsError::NoSpace | FsError::TooBig => KernelError::NoSpace,
-            FsError::BadName => KernelError::Invalid,
-            _ => KernelError::Io,
+            FsError::BadName
+            | FsError::NotDirectory
+            | FsError::IsDirectory
+            | FsError::NotEmpty
+            | FsError::Exists
+            | FsError::Unsupported => KernelError::Invalid,
+            FsError::ReadOnly => KernelError::Permission,
+            FsError::Io | FsError::NotFormatted | FsError::Corrupt => KernelError::Io,
         }
     }
 }

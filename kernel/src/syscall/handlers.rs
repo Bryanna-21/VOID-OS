@@ -12,9 +12,9 @@ use nebula_core::abi::*;
 use nebula_core::cap::{Cap, Object};
 use nebula_core::error::{KernelError, Result};
 use nebula_core::frame::PAGE;
-use nebula_core::fs::File;
 use nebula_core::ipc::Message;
 use nebula_core::pt::Kind;
+use nebula_fs::File;
 
 type Args = [usize; 5];
 
@@ -41,7 +41,10 @@ fn filesystem(h: usize, rights: u32) -> Result<Cap> {
 
 fn file_of(c: Cap) -> Result<File> {
     match c.object {
-        Object::File { inode, generation } => Ok(File { inode, generation }),
+        Object::File { inode, generation } => Ok(File {
+            index: inode,
+            generation,
+        }),
         _ => Err(KernelError::BadHandle),
     }
 }
@@ -265,7 +268,7 @@ pub fn sys_open(a: Args) -> Result<Out> {
     };
     value(process()?.caps.insert(Cap {
         object: Object::File {
-            inode: file.inode,
+            inode: file.index,
             generation: file.generation,
         },
         rights: RIGHT_READ | writable | (root.rights & RIGHT_GRANT),

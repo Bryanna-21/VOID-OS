@@ -5,9 +5,10 @@
 //! Ordering keeps a power cut from making two files share a block (a block is marked used
 //! before it is referenced, and unreferenced before it is freed). There is no journal: a
 //! cut can leak blocks or leave a file partly written.
-use crate::abi::NAME_MAX;
+use crate::{FileSystem, FsError, NAME_MAX, get32, put32};
+use nebula_drivers::storage::{BlockDevice, SECTOR};
 
-pub const BLOCK: usize = 512;
+pub const BLOCK: usize = SECTOR;
 const MAGIC: u32 = 0x4e42_4653; // "NBFS"
 const INODE: usize = 128;
 const PER_BLOCK: usize = BLOCK / INODE;
@@ -15,21 +16,9 @@ const DIRECT: usize = 12;
 const PTRS: usize = BLOCK / 4;
 pub const MAX_FILE: u64 = ((DIRECT + PTRS + PTRS * PTRS) * BLOCK) as u64;
 
-pub trait Disk {
-    fn blocks(&self) -> u32;
-    fn read(&mut self, n: u32, buf: &mut [u8; BLOCK]) -> Result<(), FsError>;
-    fn write(&mut self, n: u32, buf: &[u8; BLOCK]) -> Result<(), FsError>;
-}
-
-#[derive(Debug, PartialEq, Eq, Clone, Copy)]
-pub enum FsError {
-    Io,
-    NotFormatted,
-    Corrupt,
-    NoSpace,
-    NotFound,
-    BadName,
-    TooBig,
+/// Whether `sector` 0 is that of a NebFS volume.
+pub fn is_nebfs(sector: &[u8; BLOCK]) -> bool {
+    get32(sector, 0) == MAGIC
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -47,13 +36,6 @@ struct Node {
     direct: [u32; DIRECT],
     single: u32,
     double: u32,
-}
-
-fn get32(b: &[u8], o: usize) -> u32 {
-    u32::from_le_bytes([b[o], b[o + 1], b[o + 2], b[o + 3]])
-}
-fn put32(b: &mut [u8], o: usize, v: u32) {
-    b[o..o + 4].copy_from_slice(&v.to_le_bytes());
 }
 
 impl Node {
@@ -89,7 +71,7 @@ impl Node {
     }
 }
 
-pub struct Fs<D: Disk> {
+pub struct Fs<D: BlockDevice> {
     pub disk: D,
     total: u32,
     inodes: u32,
@@ -98,7 +80,7 @@ pub struct Fs<D: Disk> {
     data_at: u32,
 }
 
-impl<D: Disk> Fs<D> {
+impl<D: BlockDevice> Fs<D> {
     fn layout(disk: D, total: u32, inodes: u32) -> Result<Self, FsError> {
         let bitmap = total.div_ceil((BLOCK * 8) as u32);
         let table = inodes.div_ceil(PER_BLOCK as u32);
@@ -117,12 +99,12 @@ impl<D: Disk> Fs<D> {
     }
 
     pub fn format(disk: D, inodes: u32) -> Result<Self, FsError> {
-        let total = disk.blocks();
+        let total = disk.sectors().min(1 << 22) as u32;
         let mut fs = Self::layout(disk, total, inodes)?;
         let zero = [0u8; BLOCK];
         // Invalidate first so an interrupted format is never mounted.
         for n in 0..fs.data_at {
-            fs.disk.write(n, &zero)?;
+            fs.disk.write(u64::from(n), &zero)?;
         }
         for b in 0..fs.data_at {
             fs.mark(b, true)?;
@@ -138,14 +120,14 @@ impl<D: Disk> Fs<D> {
     /// Returns the disk back on failure so that the caller can decide to format it.
     pub fn mount(mut disk: D) -> Result<Self, (FsError, D)> {
         let mut sb = [0u8; BLOCK];
-        if let Err(e) = disk.read(0, &mut sb) {
-            return Err((e, disk));
+        if disk.read(0, &mut sb).is_err() {
+            return Err((FsError::Io, disk));
         }
         if get32(&sb, 0) != MAGIC {
             return Err((FsError::NotFormatted, disk));
         }
         let (total, inodes) = (get32(&sb, 4), get32(&sb, 8));
-        if total > disk.blocks()
+        if u64::from(total) > disk.sectors()
             || inodes == 0
             || inodes > 4096
             || 1 + total.div_ceil(4096) + inodes.div_ceil(PER_BLOCK as u32) >= total
@@ -167,13 +149,13 @@ impl<D: Disk> Fs<D> {
         let at = self.bitmap_at + block / (BLOCK as u32 * 8);
         let bit = block as usize % (BLOCK * 8);
         let mut b = [0u8; BLOCK];
-        self.disk.read(at, &mut b)?;
+        self.disk.read(u64::from(at), &mut b)?;
         if used {
             b[bit / 8] |= 1 << (bit % 8);
         } else {
             b[bit / 8] &= !(1 << (bit % 8));
         }
-        self.disk.write(at, &b)
+        Ok(self.disk.write(u64::from(at), &b)?)
     }
 
     /// Allocate a zeroed data block.
@@ -181,7 +163,7 @@ impl<D: Disk> Fs<D> {
         let mut b = [0u8; BLOCK];
         let per = BLOCK as u32 * 8;
         for i in 0..self.total.div_ceil(per) {
-            self.disk.read(self.bitmap_at + i, &mut b)?;
+            self.disk.read(u64::from(self.bitmap_at + i), &mut b)?;
             for (byte, v) in b.iter().enumerate() {
                 if *v == 0xff {
                     continue;
@@ -191,7 +173,7 @@ impl<D: Disk> Fs<D> {
                     return Err(FsError::NoSpace);
                 }
                 self.mark(n, true)?;
-                self.disk.write(n, &[0; BLOCK])?;
+                self.disk.write(u64::from(n), &[0; BLOCK])?;
                 return Ok(n);
             }
         }
@@ -212,7 +194,8 @@ impl<D: Disk> Fs<D> {
         for n in 0..self.total {
             let bit = n as usize % (BLOCK * 8);
             if bit == 0 {
-                self.disk.read(self.bitmap_at + n / 4096, &mut b)?;
+                self.disk
+                    .read(u64::from(self.bitmap_at + n / 4096), &mut b)?;
             }
             free += u32::from(b[bit / 8] >> (bit % 8) & 1 == 0);
         }
@@ -225,16 +208,16 @@ impl<D: Disk> Fs<D> {
         }
         let mut b = [0u8; BLOCK];
         self.disk
-            .read(self.table_at + i / PER_BLOCK as u32, &mut b)?;
+            .read(u64::from(self.table_at + i / PER_BLOCK as u32), &mut b)?;
         Ok(Node::load(&b[i as usize % PER_BLOCK * INODE..]))
     }
 
     fn set_node(&mut self, i: u32, n: &Node) -> Result<(), FsError> {
         let mut b = [0u8; BLOCK];
         let at = self.table_at + i / PER_BLOCK as u32;
-        self.disk.read(at, &mut b)?;
+        self.disk.read(u64::from(at), &mut b)?;
         n.store(&mut b[i as usize % PER_BLOCK * INODE..][..INODE]);
-        self.disk.write(at, &b)
+        Ok(self.disk.write(u64::from(at), &b)?)
     }
 
     fn live(&mut self, f: File) -> Result<Node, FsError> {
@@ -308,12 +291,12 @@ impl<D: Disk> Fs<D> {
     fn entry(&mut self, table: u32, i: usize, alloc: bool) -> Result<u32, FsError> {
         let mut b = [0u8; BLOCK];
         let table = self.check(table)?;
-        self.disk.read(table, &mut b)?;
+        self.disk.read(u64::from(table), &mut b)?;
         let mut v = get32(&b, i * 4);
         if v == 0 && alloc {
             v = self.alloc()?;
             put32(&mut b, i * 4, v);
-            self.disk.write(table, &b)?;
+            self.disk.write(u64::from(table), &b)?;
         }
         Ok(v)
     }
@@ -365,7 +348,7 @@ impl<D: Disk> Fs<D> {
                 0 => b.fill(0),
                 d => {
                     let d = self.check(d)?;
-                    self.disk.read(d, &mut b)?;
+                    self.disk.read(u64::from(d), &mut b)?;
                 }
             }
             out[done..done + take].copy_from_slice(&b[pos % BLOCK..][..take]);
@@ -398,10 +381,10 @@ impl<D: Disk> Fs<D> {
                 }
             };
             if take != BLOCK {
-                self.disk.read(d, &mut b)?;
+                self.disk.read(u64::from(d), &mut b)?;
             }
             b[pos % BLOCK..][..take].copy_from_slice(&data[done..done + take]);
-            self.disk.write(d, &b)?;
+            self.disk.write(u64::from(d), &b)?;
             done += take;
         }
         if done > 0 {
@@ -419,7 +402,7 @@ impl<D: Disk> Fs<D> {
         let block = self.check(block)?;
         if depth > 0 {
             let mut b = [0u8; BLOCK];
-            self.disk.read(block, &mut b)?;
+            self.disk.read(u64::from(block), &mut b)?;
             for i in 0..PTRS {
                 self.free_tree(get32(&b, i * 4), depth - 1)?;
             }
@@ -450,5 +433,55 @@ impl<D: Disk> Fs<D> {
         n.generation = old.generation;
         self.set_node(f.inode, &n)?;
         self.release(&old)
+    }
+}
+
+/// Through the VFS NebFS is one flat directory: a path is simply a name, which may
+/// contain '/'. A node holds the inode number and its generation.
+impl<D: BlockDevice> Fs<D> {
+    fn file(node: u64) -> File {
+        File {
+            inode: node as u32,
+            generation: (node >> 32) as u32,
+        }
+    }
+    fn node_of(f: File) -> u64 {
+        u64::from(f.generation) << 32 | u64::from(f.inode)
+    }
+}
+
+impl<D: BlockDevice> FileSystem for Fs<D> {
+    fn lookup(&mut self, path: &[u8]) -> Result<u64, FsError> {
+        Fs::lookup(self, path).map(Self::node_of)
+    }
+    fn create(&mut self, path: &[u8]) -> Result<u64, FsError> {
+        Fs::create(self, path).map(Self::node_of)
+    }
+    fn mkdir(&mut self, _: &[u8]) -> Result<(), FsError> {
+        Err(FsError::Unsupported)
+    }
+    fn remove(&mut self, path: &[u8]) -> Result<(), FsError> {
+        Fs::remove(self, path)
+    }
+    fn size(&mut self, node: u64) -> Result<u64, FsError> {
+        Fs::size(self, Self::file(node))
+    }
+    fn read(&mut self, node: u64, off: u64, out: &mut [u8]) -> Result<usize, FsError> {
+        Fs::read(self, Self::file(node), off, out)
+    }
+    fn write(&mut self, node: u64, off: u64, data: &[u8]) -> Result<usize, FsError> {
+        Fs::write(self, Self::file(node), off, data)
+    }
+    fn truncate(&mut self, node: u64) -> Result<(), FsError> {
+        Fs::truncate(self, Self::file(node))
+    }
+    fn list(&mut self, index: usize, out: &mut [u8; NAME_MAX]) -> Result<usize, FsError> {
+        Fs::list(self, index, out)
+    }
+    fn free_bytes(&mut self) -> Result<u64, FsError> {
+        Ok(u64::from(self.free_blocks()?) * BLOCK as u64)
+    }
+    fn flush(&mut self) -> Result<(), FsError> {
+        Ok(self.disk.flush()?)
     }
 }

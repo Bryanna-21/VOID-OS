@@ -1,0 +1,22 @@
+PASS the blank disk became the root
+PASS four volumes are mounted
+PASS the foreign disk is reported as left alone
+PASS ls shows from-fat.txt
+PASS ls shows from-ext2.txt
+PASS ls shows part-one.txt
+PASS ls shows part-two.txt
+PASS files written by Linux are read
+PASS a program runs from FAT32
+PASS files are written and removed on every volume
+PASS no panics or failures
+PASS fat.img: Linux reads the new file
+PASS p1.img: Linux reads the new file
+PASS ext.img: Linux reads the new file
+PASS p2.img: Linux reads the new file
+PASS fsck passes on every volume
+PASS the foreign disk is byte for byte unchanged
+PASS the root filesystem survives a reboot
+PASS no panics or failures
+PASS a lone ext2 disk is mounted, not formatted
+PASS no panics or failures
+disk tests (aarch64): all passed

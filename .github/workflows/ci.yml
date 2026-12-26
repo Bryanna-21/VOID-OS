@@ -37,6 +37,8 @@ jobs:
         run: bash scripts/ci-run.sh "Bootloader tests ${{ matrix.arch }}" bash tools/boot-test.sh ${{ matrix.arch }}
       - name: Recovery shell and init tests
         run: bash scripts/ci-run.sh "Shell tests ${{ matrix.arch }}" python3 tools/shell-test.py ${{ matrix.arch }}
+      - name: Disk tests
+        run: bash scripts/ci-run.sh "Disk tests ${{ matrix.arch }}" python3 tools/disk-test.py ${{ matrix.arch }}
       - name: Screen and touch tests
         run: bash scripts/ci-run.sh "Screen tests ${{ matrix.arch }}" python3 tools/ui-test.py ${{ matrix.arch }} --shots screenshots
       - uses: actions/upload-artifact@v7

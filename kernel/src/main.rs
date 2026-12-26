@@ -304,7 +304,7 @@ mod init {
         match storage::init(&info) {
             Ok(what) => kprintln!(
                 "storage: {what}, {} KiB free",
-                storage::fs().free_blocks().unwrap_or(0) / 2
+                storage::fs().free_bytes().unwrap_or(0) / 1024
             ),
             Err(e) => {
                 kprintln!("storage: {e}");
