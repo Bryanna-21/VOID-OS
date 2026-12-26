@@ -1,0 +1,6 @@
+[package]
+name = "libos"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Runtime for Nebula Mobile programs: system calls, files, console and screen"

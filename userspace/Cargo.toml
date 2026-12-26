@@ -1,0 +1,15 @@
+# The user programs: their own workspace, built for the machine and not for the host.
+[workspace]
+resolver = "3"
+members = ["libos", "init", "shell", "launcher", "apps"]
+
+[workspace.package]
+version = "0.3.0"
+edition = "2024"
+license = "Apache-2.0"
+
+[profile.release]
+panic = "abort"
+opt-level = "s"
+lto = true
+codegen-units = 1

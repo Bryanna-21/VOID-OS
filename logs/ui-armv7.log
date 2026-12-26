@@ -14,4 +14,6 @@ PASS apps still start after a crash
 PASS twelve more launches leave free memory unchanged
 PASS no panics, bad blits refused, permissions enforced
 PASS the note survives a reboot
+PASS the boot log is shown on the screen
+PASS a fatal error is shown on the screen
 ui tests (armv7): all passed

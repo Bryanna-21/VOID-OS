@@ -1,0 +1,79 @@
+# Architecture
+
+## Pieces
+
+| Directory | Runs where | What it is |
+|---|---|---|
+| `kernel/` | EL1 (PL1 on ARMv7) | the kernel |
+| `userspace/` | EL0 (PL0) | `libos`, `init`, `shell`, `launcher` and the apps |
+| `boot/` | before the kernel | Nebula Boot, see `BOOTLOADER.md` |
+
+`kernel/src` is one package with two targets. The library (`lib.rs`) is the logic that
+needs no hardware, so it is unit-tested on the development machine. The binary (`main.rs`)
+is everything that does. The library's files sit next to the binary's files of the same
+subsystem.
+
+| Subsystem | Portable (library) | Hardware side (binary) |
+|---|---|---|
+| Memory | `mm/frame.rs`, `mm/heap.rs`, `mm/pt.rs`, `mm/pt32.rs` | `mm/mod.rs`, `mm/vmm.rs` |
+| Scheduling | `sched/task.rs` | `sched/mod.rs`, `sched/cpu.rs`, `sched/sync.rs` |
+| Programs | `loader/elf.rs` | `loader/mod.rs` |
+| IPC | `ipc/cap.rs`, `ipc/queue.rs` | |
+| System calls | `syscall/abi.rs`, `error.rs` | `syscall/mod.rs`, `table.rs`, `handlers.rs` |
+| Files | `fs/nebfs.rs` | `fs/storage.rs` |
+| Processor | | `arch/aarch64/`, `arch/armv7/` |
+| Devices | | `drivers/`, `console.rs` |
+
+The drivers and the filesystem still live inside the kernel. They move to their own
+`drivers/` and `fs/` crates when those are built.
+
+## Boot
+
+1. `arch/*/boot.S` drops to the kernel's privilege level and calls `kmain` (`main.rs`).
+2. `kmain` reads the device tree, turns the MMU on, sets up frames and the heap, the
+   interrupt controller and timer, the screen, and the filesystem.
+3. It installs the programs built into the kernel image as `sys/<name>` and starts
+   `sys/init` with two handles: the filesystem (0) and the screen (1, if there is one).
+4. It starts the other CPUs. Each CPU's boot context becomes its idle thread.
+
+## Userspace
+
+`init` checks that the system programs are on the root filesystem. It starts the recovery
+shell on the serial port and, if there is a screen, the launcher. It restarts either one if
+it stops, up to five times. It watches one program at a time: the launcher first, and the
+shell only after giving up on the launcher.
+
+The launcher starts each app as its own process and gives it only what it needs.
+
+## Permissions
+
+A program can name a kernel object only through its own handle table. Each handle carries
+rights (read, write, grant), which can be reduced when passed on and never added. A new
+process gets at most one handle from `spawn`; more are sent to it as messages (`launch` and
+`grants` in `libos`).
+
+## System calls
+
+`svc #0`, numbers and errors in `kernel/src/syscall/abi.rs`, which `libos` compiles from
+the same file. `syscall/table.rs` maps each number to a function in `handlers.rs`. Handlers
+return `KernelError` (`error.rs`), which becomes a negative number at the boundary.
+
+## Errors and crashes
+
+A faulting program is stopped and the rest carries on. Kernel code returns errors instead
+of panicking. If the kernel cannot continue, it prints why on the serial port, shows the
+recent messages on a red screen for five seconds, and powers off.
+
+## Concurrency
+
+One big kernel lock covers scheduler, process, memory, device and filesystem state. The
+heap and console have their own spinlocks. There are no sleeping mutexes: nothing needs one
+yet.
+
+## Limits
+
+- QEMU `virt` only.
+- A frozen app cannot be closed; there is no call to stop another process.
+- The shell reads the serial port by polling.
+- The heap is our own; the project uses no third-party crates.
+- No x86_64 build.

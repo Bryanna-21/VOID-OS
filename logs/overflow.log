@@ -1,4 +1,8 @@
-overflowing a kernel stack on purpose...
-NEBULA FATAL: KERNEL STACK OVERFLOW (guard page hit)
+Nebula Mobile 0.3.0 (AArch64) - privilege level 1
+dtb: 1048576 bytes  ram: 0x40000000+1024 MiB  cpus: 4  psci: Hvc
+mmu: on, 1024 MiB mapped
+memory: 1005 MiB free, 16 MiB kernel heap
+storage: RAM disk, 4078 KiB free
+cpus online: 4
 overflowing a kernel stack on purpose...
 NEBULA FATAL: KERNEL STACK OVERFLOW (guard page hit)

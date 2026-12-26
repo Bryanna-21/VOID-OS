@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Create and update Nebula boot disks. Format: src/bootfmt.rs.
+"""Create and update Nebula boot disks. Format: kernel/src/bootfmt.rs.
 
   mkboot.py create DISK --arch aarch64|armv7 KERNEL      new disk, KERNEL in slot A
   mkboot.py update DISK --arch aarch64|armv7 KERNEL      KERNEL into the spare slot

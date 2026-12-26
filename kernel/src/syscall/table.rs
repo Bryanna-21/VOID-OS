@@ -1,0 +1,60 @@
+//! System call numbers to handlers.
+use super::Out;
+use super::handlers::*;
+use nebula_core::abi::*;
+use nebula_core::error::Result;
+
+pub type Handler = fn([usize; 5]) -> Result<Out>;
+
+#[derive(Clone, Copy)]
+pub struct Entry {
+    pub handler: Handler,
+    /// Kernel threads may not use it.
+    pub user_only: bool,
+}
+
+const COUNT: usize = SYS_TOUCH + 1;
+
+static TABLE: [Option<Entry>; COUNT] = {
+    const fn any(handler: Handler) -> Option<Entry> {
+        Some(Entry {
+            handler,
+            user_only: false,
+        })
+    }
+    const fn user(handler: Handler) -> Option<Entry> {
+        Some(Entry {
+            handler,
+            user_only: true,
+        })
+    }
+    let mut t = [None; COUNT];
+    t[SYS_YIELD] = any(sys_yield);
+    t[SYS_SLEEP] = any(sys_sleep);
+    t[SYS_EXIT] = any(sys_exit);
+    t[SYS_TICKS] = any(sys_ticks);
+    t[SYS_INFO] = any(sys_info);
+    t[SYS_WRITE] = user(sys_write);
+    t[SYS_CONSOLE_READ] = user(sys_console_read);
+    t[SYS_SPAWN] = user(sys_spawn);
+    t[SYS_WAIT] = user(sys_wait);
+    t[SYS_MAP] = user(sys_map);
+    t[SYS_EP_CREATE] = user(sys_ep_create);
+    t[SYS_SEND] = user(sys_send);
+    t[SYS_RECV] = user(sys_recv);
+    t[SYS_CLOSE] = user(sys_close);
+    t[SYS_OPEN] = user(sys_open);
+    t[SYS_READ] = user(sys_read);
+    t[SYS_FWRITE] = user(sys_fwrite);
+    t[SYS_SEEK] = user(sys_seek);
+    t[SYS_REMOVE] = user(sys_remove);
+    t[SYS_LIST] = user(sys_list);
+    t[SYS_SCREEN] = user(sys_screen);
+    t[SYS_BLIT] = user(sys_blit);
+    t[SYS_TOUCH] = user(sys_touch);
+    t
+};
+
+pub fn lookup(n: usize) -> Option<&'static Entry> {
+    TABLE.get(n)?.as_ref()
+}

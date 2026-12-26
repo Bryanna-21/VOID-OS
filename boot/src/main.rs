@@ -13,22 +13,22 @@ fn main() {
 mod board;
 #[cfg(target_os = "none")]
 #[allow(dead_code)]
-#[path = "../../src/bootfmt.rs"]
+#[path = "../../kernel/src/bootfmt.rs"]
 mod bootfmt;
-#[path = "../../src/ed25519.rs"]
+#[path = "../../kernel/src/ed25519.rs"]
 mod ed25519;
 #[cfg(target_os = "none")]
 #[allow(dead_code)]
-#[path = "../../src/fdt.rs"]
+#[path = "../../kernel/src/fdt.rs"]
 mod fdt;
 #[cfg(target_os = "none")]
-#[path = "../../src/sha256.rs"]
+#[path = "../../kernel/src/sha256.rs"]
 mod sha256;
-#[path = "../../src/sha512.rs"]
+#[path = "../../kernel/src/sha512.rs"]
 mod sha512;
 #[cfg(target_os = "none")]
 #[allow(dead_code)]
-#[path = "../../src/virtio_blk.rs"]
+#[path = "../../kernel/src/drivers/virtio_blk.rs"]
 mod virtio_blk;
 
 #[cfg(target_os = "none")]

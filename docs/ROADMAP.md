@@ -7,6 +7,7 @@
 - Kernel for AArch64 and ARMv7-A
 - Bootloader with A/B slots and signed images
 - Screen and touch, launcher, keyboard, five apps in separate processes
+- `init` and a serial recovery shell; kernel and userspace split into their own trees
 - Automated tests and release workflows
 
 ## Plan

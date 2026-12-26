@@ -1,0 +1,10 @@
+[package]
+name = "apps"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Bundled apps, the user-space self-test and its helper"
+build = "../link.rs"
+
+[dependencies]
+libos = { path = "../libos" }

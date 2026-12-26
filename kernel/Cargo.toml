@@ -1,0 +1,18 @@
+[package]
+name = "nebula-mobile"
+version = "0.3.0"
+edition = "2024"
+license = "Apache-2.0"
+description = "Nebula Mobile: AArch64 and ARMv7-A kernel (QEMU virt verified)"
+build = "build.rs"
+
+# Hardware-independent kernel logic, testable on the host.
+[lib]
+name = "nebula_core"
+path = "src/lib.rs"
+
+[[bin]]
+name = "nebula-mobile"
+path = "src/main.rs"
+test = false
+bench = false

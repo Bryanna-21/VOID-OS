@@ -1,0 +1,29 @@
+use std::{env, fs};
+fn main() {
+    let dir = env::var("CARGO_MANIFEST_DIR").unwrap();
+    println!("cargo:rerun-if-changed=linker-a64.ld");
+    println!("cargo:rerun-if-changed=linker-a32.ld");
+    println!("cargo:rerun-if-changed=src/arch");
+    if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("none") {
+        return;
+    }
+    let (ld, arch) = match env::var("CARGO_CFG_TARGET_ARCH").as_deref() {
+        Ok("aarch64") => ("linker-a64.ld", "aarch64"),
+        Ok("arm") => ("linker-a32.ld", "armv7"),
+        _ => panic!("nebula-mobile supports aarch64 and armv7a only"),
+    };
+    // The bundled user programs are built first (see build.sh).
+    let out = env::var("OUT_DIR").unwrap();
+    for name in [
+        "init", "shell", "launcher", "selftest", "probe", "about", "files", "calc", "paint",
+        "notes",
+    ] {
+        let from = format!("{dir}/../dist/{arch}/user/{name}.elf");
+        println!("cargo:rerun-if-changed={from}");
+        fs::copy(&from, format!("{out}/{name}.elf"))
+            .unwrap_or_else(|e| panic!("{from}: {e}; build with ./build.sh"));
+    }
+    println!("cargo:rustc-link-arg-bins=-T{dir}/{ld}");
+    println!("cargo:rustc-link-arg-bins=--gc-sections");
+    println!("cargo:rustc-link-arg-bins=--build-id=none");
+}
