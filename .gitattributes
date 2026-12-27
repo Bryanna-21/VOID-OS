@@ -1,1 +1,4 @@
+# Line endings are LF everywhere, whatever the machine is set to: shell scripts break
+# with CRLF. Windows batch files are the exception.
+* text=auto eol=lf
 tools/*.bat text eol=crlf

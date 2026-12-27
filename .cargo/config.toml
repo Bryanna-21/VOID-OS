@@ -16,3 +16,7 @@ runner = "tools/qemu-run.sh aarch64"
 
 [target.armv7a-none-eabi]
 runner = "tools/qemu-run.sh armv7"
+
+[alias]
+# Run from the repository root. The tool runs on this machine, not on the bare-metal target.
+xtask = "run --quiet --manifest-path tools/xtask/Cargo.toml --target host-tuple --target-dir target/xtask --"

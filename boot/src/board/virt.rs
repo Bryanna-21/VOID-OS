@@ -1,6 +1,6 @@
 //! QEMU `virt`: PL011 console, virtio-mmio disks, PSCI power-off.
 //!
-//! A port to other hardware provides these same items: `KERNEL_LOAD`, `put`, `find_disk`
+//! A port to other hardware provides these same items: `RAM`, `KERNEL_LOAD`, `put`, `find_disk`
 //! (something implementing `Sectors`) and `poweroff`.
 use crate::bootfmt::{self, SECTOR, Sectors};
 use crate::fdt::{BootInfo, PsciConduit};
@@ -13,6 +13,8 @@ pub const KERNEL_LOAD: usize = 0x4008_0000;
 #[cfg(target_arch = "arm")]
 pub const KERNEL_LOAD: usize = 0x4001_0000;
 const DEVICES_END: u64 = 0x4000_0000;
+/// Memory where a device tree may be.
+pub const RAM: core::ops::Range<usize> = 0x4000_0000..0x8000_0000;
 
 static UART: AtomicUsize = AtomicUsize::new(0x0900_0000);
 

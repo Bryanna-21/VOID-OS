@@ -20,7 +20,8 @@ it unable to start.
 | GICv2 or GICv3 interrupt controller, ARM generic timer on PPI 30 | `arch/gic_mmio.rs`, `arch/*/gic.rs` |
 | Extra CPUs are started with PSCI | `arch/*/psci.rs` |
 | virtio screen, touch and disk | `kernel/src/drivers/` |
-| Loader's disk, console and load address | `boot/src/board/virt.rs` |
+| Loader's disk, console, load address and RAM | `boot/src/board/virt.rs` |
+| Loader's own address | `boot/linker.ld` |
 
 ## Order of work
 

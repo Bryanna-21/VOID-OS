@@ -22,7 +22,7 @@ tried three times, then the previous slot is used again.
 
 ```sh
 ./build.sh
-python3 tools/mkboot.py create boot.img --arch aarch64 dist/aarch64/Image
+cargo xtask mkimg aarch64 --out boot.img      # new disk, the built kernel in slot A
 python3 tools/mkboot.py update boot.img --arch aarch64 dist/aarch64/Image   # later
 python3 tools/mkboot.py status boot.img
 tools/boot-test.sh aarch64      # all the scenarios, automatically
@@ -35,17 +35,32 @@ qemu-system-aarch64 -machine virt,gic-version=2 -cpu cortex-a53 -m 1G -smp 4 -no
   -kernel dist/aarch64/Boot
 ```
 
+`cargo xtask package-zip` puts the kernels, loaders and a new boot disk for each processor
+into `dist/nebula.zip`.
+
 ## Signed images
 
 ```sh
 python3 tools/mkboot.py keygen ~/nebula-key.pem      # once; back it up, never commit it
 NEBULA_BOOT_PUBKEY=$(python3 tools/mkboot.py pubkey ~/nebula-key.pem) ./build.sh
-python3 tools/mkboot.py create boot.img --arch aarch64 --key ~/nebula-key.pem dist/aarch64/Image
+cargo xtask mkimg aarch64 --key ~/nebula-key.pem --out boot.img
 ```
 
 A loader built this way starts only images signed with that key. Losing the key means
 building and installing a new loader. Release builds use the repository variable
-`NEBULA_BOOT_PUBKEY` if it is set.
+`NEBULA_BOOT_PUBKEY` if it is set; they then ship no disk images, because signing those would
+need the private key.
+
+## Source
+
+| File | Holds |
+|---|---|
+| `boot/src/entry.S` | the first instructions and the hand-over, both processors |
+| `boot/src/main.rs` | what makes it a bare-metal program |
+| `boot/src/lib.rs` | choosing, checking and starting a slot |
+| `boot/src/dtb.rs` | reading the device tree and refusing to load over it or reserved memory |
+| `boot/src/board/virt.rs` | everything specific to the machine |
+| `boot/linker.ld` | where it sits in memory |
 
 ## Supporting another chip
 
