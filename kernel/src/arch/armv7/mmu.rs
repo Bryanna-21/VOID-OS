@@ -148,6 +148,12 @@ pub fn mmu_init(mem_base: u64, mem_size: u64) -> Result<u64, &'static str> {
     Ok(size)
 }
 
+/// The address of the device registers at `pa..pa + len`. Only what lies below RAM is
+/// mapped; these tables cannot reach above 4 GiB.
+pub fn map_device(pa: u64, len: u64) -> Option<u64> {
+    (pa.checked_add(len)? <= RAM_BASE).then_some(pa)
+}
+
 pub fn kernel_stack(slot: usize) -> (usize, usize) {
     let base = STACKS as usize + slot * 32768;
     (base + 16384, base + 32768 - 16)

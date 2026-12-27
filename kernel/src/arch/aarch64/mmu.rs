@@ -161,6 +161,30 @@ pub fn mmu_init(mem_base: u64, mem_size: u64) -> Result<u64, &'static str> {
     Ok(size)
 }
 
+/// Make the device registers at `pa..pa + len` reachable and return their address. Call
+/// only during boot, before the first process (which copies the kernel's table).
+pub fn map_device(pa: u64, len: u64) -> Option<u64> {
+    if pa.checked_add(len)? <= RAM_BASE {
+        return Some(pa); // already mapped
+    }
+    /// An otherwise unused gigabyte of the kernel's address space.
+    const SLOT: u64 = 200;
+    if pa / GIB != (pa + len - 1) / GIB {
+        return None;
+    }
+    // SAFETY: single-CPU boot; this adds an entry that nothing uses yet.
+    unsafe {
+        let l1 = &mut *(&raw mut L1);
+        let entry = pt::block_desc(pa / GIB * GIB, Kind::Device);
+        if l1.0[SLOT as usize] != 0 && l1.0[SLOT as usize] != entry {
+            return None;
+        }
+        l1.0[SLOT as usize] = entry;
+        asm!("dsb ishst", "isb", options(nostack));
+    }
+    Some(SLOT * GIB + pa % GIB)
+}
+
 pub fn kernel_stack(slot: usize) -> (usize, usize) {
     let base = STACKS as usize + slot * 32768;
     (base + 16384, base + 32768 - 16)

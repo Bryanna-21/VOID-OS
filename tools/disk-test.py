@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Boot with FAT32, ext2, partitioned, blank and foreign disks, use them from the shell,
-then check them with the Linux tools.
+"""Boot with FAT32, ext2, partitioned, blank and foreign disks, on virtio, SD and UFS, use
+them from the shell, then check them with the Linux tools.
 
 Usage: tools/disk-test.py aarch64|armv7     (run ./build.sh first)
 Needs dosfstools, mtools, e2fsprogs and sfdisk.
@@ -91,8 +91,26 @@ def attach(work, names):
     return args
 
 
-def session(arch, work, names, body):
-    c = Console(arch, work, attach(work, names))
+def drive(work, name, ident):
+    return ["-drive", f"file={os.path.join(work, name)},format=raw,if=none,id={ident}"]
+
+
+def sd_card(work, name):
+    return (["-device", "sdhci-pci", *drive(work, name, "sd"), "-device", "sd-card,drive=sd"])
+
+
+def ufs(work, name, bus=""):
+    return (["-device", "ufs,id=ufs0" + bus, *drive(work, name, "u0"),
+             "-device", "ufs-lu,drive=u0,bus=ufs0"])
+
+
+def pci(arch):
+    # 32-bit ARM cannot reach the PCIe configuration space where QEMU puts it by default.
+    return ["-machine", "highmem=off"] if arch == "armv7" else []
+
+
+def session(arch, work, names, body, extra=()):
+    c = Console(arch, work, [*attach(work, names), *extra])
     try:
         c.expect("shell: recovery shell ready")
         c.expect("> ")
@@ -144,6 +162,74 @@ def first(c, run):
     first.volumes = volumes
 
 
+def phone_storage(arch, work):
+    """SD cards and UFS, the storage a phone has, on the PCIe bus."""
+    path = lambda n: os.path.join(work, n)
+    blank(path("root2.img"), 16)
+    fat(path("sd.img"), 64, work, {"on-the-card.txt": b"small card\n"})
+    ext2(path("ufs.img"), 64, work, {"on-ufs.txt": b"ufs storage\n"})
+    names = {"sd.img": "on-the-card.txt", "ufs.img": "on-ufs.txt"}
+    big = os.urandom(300_000).hex().encode()
+
+    def use(c, run):
+        check("the SD card is found", "pci: SD card, 64 MiB" in c.log, c.log)
+        check("the UFS disk is found", "pci: UFS, 64 MiB" in c.log, c.log)
+        listing = run("ls")
+        for image, name in names.items():
+            m = re.search(rf"^(mnt/disk\d)/{name}$", listing, re.M)
+            check(f"ls shows {name}", bool(m), listing)
+            use.volumes[image] = m.group(1)
+        run(f"cat {use.volumes['sd.img']}/on-the-card.txt", "small card")
+        run(f"cat {use.volumes['ufs.img']}/on-ufs.txt", "ufs storage")
+        for volume in use.volumes.values():
+            run(f"write {volume}/made-by-nebula.txt hello from {volume}")
+            run(f"cat {volume}/made-by-nebula.txt", f"hello from {volume}")
+        check("files are read and written on both", True)
+
+    use.volumes = {}
+    extra = [*pci(arch), *sd_card(work, "sd.img"), *ufs(work, "ufs.img")]
+    session(arch, work, ["root2.img"], use, extra)
+    for image, tool_args in (("sd.img", ("fsck.vfat", "-n")), ("ufs.img", ("e2fsck", "-f", "-n"))):
+        tool(*tool_args, path(image))
+        volume = use.volumes[image]
+        if image == "sd.img":
+            text = tool("mcopy", "-i", path(image), "::/made-by-nebula.txt", "-")
+        else:
+            text = tool("debugfs", "-R", "cat /made-by-nebula.txt", path(image))
+        check(f"{image}: Linux reads the new file", text == f"hello from {volume}".encode(), text)
+
+    # A card over 2 GiB is addressed by block, not by byte; and UFS behind a bridge.
+    ext2(path("big.img"), 4096, work, {"on-big-card.txt": b"big card\n"})
+    fat(path("behind.img"), 64, work, {"behind.txt": b"behind a bridge\n"})
+
+    def bridged(c, run):
+        check("the 4 GiB card is found", "pci: SD card, 4096 MiB" in c.log, c.log)
+        check("UFS behind a bridge is found", "pci: UFS, 64 MiB" in c.log, c.log)
+        listing = run("ls")
+        for name, text in (("on-big-card.txt", "big card"), ("behind.txt", "behind a bridge")):
+            m = re.search(rf"^(mnt/disk\d)/{name}$", listing, re.M)
+            check(f"ls shows {name}", bool(m), listing)
+            run(f"cat {m.group(1)}/{name}", text)
+            run(f"write {m.group(1)}/made-by-nebula.txt new")
+        check("both are read and written", True)
+
+    extra = [*pci(arch), *sd_card(work, "big.img"), "-device", "pci-bridge,id=br,chassis_nr=1",
+             *ufs(work, "behind.img", ",bus=br,addr=1")]
+    session(arch, work, ["root2.img"], bridged, extra)
+    tool("e2fsck", "-f", "-n", path("big.img"))
+    tool("fsck.vfat", "-n", path("behind.img"))
+
+    # A blank card is not the system's to format.
+    blank(path("empty.img"), 64)
+
+    def untouched(c, run):
+        check("a blank card is not made the root", "RAM disk" in c.log, c.log)
+
+    session(arch, work, [], untouched, [*pci(arch), *sd_card(work, "empty.img")])
+    with open(path("empty.img"), "rb") as f:
+        check("the blank card is unchanged", not any(f.read()))
+
+
 def verify(work):
     path = lambda n: os.path.join(work, n)
     with open(path("gpt.img"), "rb") as f:
@@ -193,6 +279,7 @@ def main():
 
             session(arch, work, ["only.img"], third)
             tool("e2fsck", "-f", "-n", os.path.join(work, "only.img"))
+            phone_storage(arch, work)
         except Failure as e:
             print("FAIL", e)
             sys.exit(1)

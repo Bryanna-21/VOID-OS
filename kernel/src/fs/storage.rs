@@ -1,5 +1,6 @@
 //! The filesystems. The root is NebFS, on a virtio disk if one holds it or is blank,
-//! otherwise in RAM. FAT32 and ext2 disks appear under `mnt/diskN/`.
+//! otherwise in RAM. FAT32 and ext2 disks appear under `mnt/diskN/`. Only virtio disks
+//! are ever formatted; SD cards and UFS are used as they are.
 use crate::drivers::virtio_blk::VirtioBlk;
 use crate::mm as memory;
 use alloc::boxed::Box;
@@ -27,18 +28,27 @@ const MAX_VOLUMES: u32 = 8;
 
 pub enum Media {
     Virtio(VirtioBlk),
+    Pci(Box<dyn BlockDevice>),
     Ram(&'static mut [[u8; BLOCK]]),
 }
 
 impl BlockDevice for Media {
+    fn flush(&mut self) -> Result<(), BlockError> {
+        match self {
+            Media::Pci(d) => d.flush(),
+            _ => Ok(()),
+        }
+    }
     fn sectors(&self) -> u64 {
         match self {
             Media::Virtio(v) => v.sectors,
+            Media::Pci(d) => d.sectors(),
             Media::Ram(r) => r.len() as u64,
         }
     }
     fn read(&mut self, n: u64, buf: &mut [u8; BLOCK]) -> Result<(), BlockError> {
         match self {
+            Media::Pci(d) => return d.read(n, buf),
             Media::Virtio(v) => v.transfer(n, buf, false).then_some(()),
             Media::Ram(r) => r.get(n as usize).map(|b| *buf = *b),
         }
@@ -46,6 +56,7 @@ impl BlockDevice for Media {
     }
     fn write(&mut self, n: u64, buf: &[u8; BLOCK]) -> Result<(), BlockError> {
         match self {
+            Media::Pci(d) => return d.write(n, buf),
             Media::Virtio(v) => {
                 let mut copy = *buf;
                 v.transfer(n, &mut copy, true).then_some(())
@@ -241,13 +252,24 @@ pub fn init(info: &BootInfo) -> Result<&'static str, KernelError> {
     for d in disks.drain(..) {
         media.push(Media::Virtio(d));
     }
+    media.extend(crate::drivers::pci::disks(info).into_iter().map(Media::Pci));
     // The root: an existing NebFS disk, else the first blank one, else memory.
     let existing = media
         .iter_mut()
         .position(|m| matches!(identify(m), Kind::Nebfs));
-    let chosen = existing.or_else(|| media.iter_mut().position(blank));
+    let chosen = existing.or_else(|| {
+        media
+            .iter_mut()
+            .position(|m| matches!(m, Media::Virtio(_)) && blank(m))
+    });
     let (root, fresh, what) = match chosen {
-        Some(i) => (media.remove(i), existing.is_none(), "virtio disk"),
+        Some(i) => {
+            let what = match media[i] {
+                Media::Pci(_) => "disk on the PCI bus",
+                _ => "virtio disk",
+            };
+            (media.remove(i), existing.is_none(), what)
+        }
         None => (ram_disk().ok_or(no_ram)?, true, "RAM disk"),
     };
     let root = Cache::new(root, CACHE);

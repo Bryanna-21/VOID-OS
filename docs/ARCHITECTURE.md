@@ -8,7 +8,7 @@
 | `userspace/` | EL0 (PL0) | `libos`, `init`, `shell`, `launcher` and the apps |
 | `boot/` | before the kernel | Nebula Boot, see `BOOTLOADER.md` |
 | `fs/` | in the kernel, and in host tests | VFS, block cache, NebFS, FAT32, ext2 |
-| `drivers/` | in the kernel, and in host tests | so far: the block device interface and partition tables |
+| `drivers/` | in the kernel, and in host tests | hardware drivers behind a small register and delay interface; see below |
 
 `kernel/src` is one package with two targets. The library (`lib.rs`) is the logic that
 needs no hardware, so it is unit-tested on the development machine. The binary (`main.rs`)
@@ -26,14 +26,37 @@ subsystem.
 | Processor | | `arch/aarch64/`, `arch/armv7/` |
 | Devices | | `drivers/`, `console.rs` |
 
-The hardware drivers still live inside the kernel. They move to `drivers/` as that crate is
-built.
+The virtio drivers still live inside the kernel.
+
+## The drivers crate
+
+A driver reaches its chip only through the traits in `drivers/src/lib.rs` (`Registers`,
+`Delay`) and the bus traits (`I2c`, `Spi`, `SdioHost`), so the same code runs on the
+development machine against a simulated chip.
+
+| Driver | Used by the kernel | Tested against |
+|---|---|---|
+| PCIe enumeration (`bus/pcie.rs`) | yes | QEMU, and a simulated bus |
+| SD host, SDHCI (`storage/sdhci.rs`) | yes | QEMU (SD cards), and a simulated controller (also eMMC) |
+| UFS (`storage/ufs.rs`) | yes | QEMU |
+| I2C, SPI, SDIO | no | simulated chips only |
+| Goodix and FocalTech touch, MAX1704x battery, AXP209 power chip | no | simulated chips only |
+| Framebuffer, MIPI DSI commands | no | host tests only |
+| Ethernet and 802.11 frames, modem AT commands | no | host tests only |
+
+The rows marked "no" have never run against real hardware or an emulated device. Treat them
+as unproven. There is no MIPI DSI host controller driver and no Wi-Fi chip driver.
+
+`kernel/src/drivers/pci.rs` finds the PCIe bridge in the device tree, scans it and hands
+SD and UFS disks to `fs/storage.rs`. Both drivers poll, and move one block per command.
 
 ## Files and disks
 
 The root filesystem is NebFS. It is taken from the first disk that already holds it, else
-the first blank disk is formatted, else it is kept in memory. A disk counts as blank only
-if its first 68 KiB are zero.
+the first blank virtio disk is formatted, else it is kept in memory. A disk counts as
+blank only if its first 68 KiB are zero. SD cards and UFS disks are never formatted.
+
+Each call that changes a file flushes its disk before returning.
 
 FAT32 and ext2 volumes, on a whole disk or in GPT or MBR partitions, appear as
 `mnt/disk1/`, `mnt/disk2/` and so on. Disks holding anything else are never written.
@@ -85,6 +108,10 @@ yet.
 ## Limits
 
 - QEMU `virt` only.
+- SD and UFS disks are found only on the PCIe bus, at boot. A phone's controllers are
+  wired directly to its chip and need their own setup.
+- 32-bit ARM reaches PCIe only with `-machine highmem=off`.
+- DMA assumes the bus keeps the caches coherent, as QEMU's does.
 - A path is at most 56 bytes, including `mnt/diskN/`. Longer files exist but cannot be named.
 - ext4 and journals that need replay are refused. ext2 files written here stop at 2 GiB.
 - Extended (logical) MBR partitions and symbolic links are not followed.

@@ -29,6 +29,16 @@ pub enum GicKind {
     V3 { dist: u64, redist: u64 },
 }
 
+/// A PCI Express host bridge with memory-mapped configuration space.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Pcie {
+    pub ecam: u64,
+    pub ecam_size: u64,
+    /// The window below 4 GiB for device memory: address (same on the bus) and size.
+    pub window: u64,
+    pub window_size: u64,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct BootInfo {
     pub mem_base: u64,
@@ -40,6 +50,7 @@ pub struct BootInfo {
     pub psci: PsciConduit,
     pub gic: GicKind,
     pub uart: Option<u64>,
+    pub pcie: Option<Pcie>,
     pub virtio: [u64; MAX_VIRTIO],
     pub virtio_count: usize,
     /// (address, size) ranges the kernel must not use.
@@ -97,6 +108,10 @@ struct Node {
     gic3: bool,
     uart: bool,
     virtio: bool,
+    pcie: bool,
+    /// Size given with the first `reg` address.
+    size: u64,
+    window: (u64, u64),
     reg: [u64; 2],
     regs: u32,
 }
@@ -136,6 +151,7 @@ pub fn parse(blob: &[u8]) -> Result<BootInfo, FdtError> {
         psci: PsciConduit::Absent,
         gic: GicKind::None,
         uart: None,
+        pcie: None,
         virtio: [0; MAX_VIRTIO],
         virtio_count: 0,
         reserved: [(0, 0); MAX_RESERVED],
@@ -213,6 +229,14 @@ pub fn parse(blob: &[u8]) -> Result<BootInfo, FdtError> {
                             };
                         }
                     }
+                    if node.pcie && node.regs > 0 && node.window.1 != 0 {
+                        info.pcie = Some(Pcie {
+                            ecam: node.reg[0],
+                            ecam_size: node.size,
+                            window: node.window.0,
+                            window_size: node.window.1,
+                        });
+                    }
                     if node.regs > 0 {
                         if node.uart && info.uart.is_none() {
                             info.uart = Some(node.reg[0]);
@@ -249,6 +273,7 @@ pub fn parse(blob: &[u8]) -> Result<BootInfo, FdtError> {
                     if pname == b"compatible" {
                         node.uart = has_compat(data, b"arm,pl011");
                         node.virtio = has_compat(data, b"virtio,mmio");
+                        node.pcie = has_compat(data, b"pci-host-ecam-generic");
                         node.gic3 = has_compat(data, b"arm,gic-v3");
                         node.gic2 = has_compat(data, b"arm,cortex-a15-gic")
                             || has_compat(data, b"arm,gic-400");
@@ -263,13 +288,33 @@ pub fn parse(blob: &[u8]) -> Result<BootInfo, FdtError> {
                         let n = s.len().min(info.bootargs.len());
                         info.bootargs[..n].copy_from_slice(&s[..n]);
                         info.bootargs_len = n;
+                    } else if pname == b"ranges" {
+                        // PCI entries: 3 cells of bus address, then the processor's
+                        // address and the size. Keep 32-bit memory space mapped 1:1.
+                        // (The node's `compatible` may come later, so this is kept for
+                        // any node whose entries have this shape.)
+                        let parent = addr_cells as usize * 4;
+                        let entry = 12 + parent + 8;
+                        for e in data.chunks_exact(entry) {
+                            let space = be32(e, 0).map(|v| v >> 24 & 3);
+                            let bus = cells(e, 4, 2).map(|v| v.0);
+                            let cpu = cells(e, 12, addr_cells).map(|v| v.0);
+                            let size = cells(e, 12 + parent, 2).map(|v| v.0);
+                            if let (Some(2), Some(bus), Some(cpu), Some(size)) =
+                                (space, bus, cpu, size)
+                                && bus == cpu
+                            {
+                                node.window = (cpu, size);
+                            }
+                        }
                     } else if pname == b"reg" {
                         if node.memory {
                             if !mem {
                                 let (a, s, _) = pair(0).ok_or(FdtError::BadHeader)?;
                                 (info.mem_base, info.mem_size, mem) = (a, s, true);
                             }
-                        } else if let Some((a, _, n)) = pair(0) {
+                        } else if let Some((a, size, n)) = pair(0) {
+                            node.size = size;
                             node.reg[0] = a;
                             node.regs = 1;
                             if let Some((b, _, _)) = pair(n) {

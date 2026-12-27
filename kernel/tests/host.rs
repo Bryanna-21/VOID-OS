@@ -742,3 +742,10 @@ fn text_log_keeps_the_newest_lines_and_wraps_them() {
     let all = shown(&log, COLUMNS, 3);
     assert_eq!(all[1..], ["x".repeat(COLUMNS), "x".repeat(COLUMNS)]);
 }
+
+#[test]
+fn fdt_finds_the_pcie_bridge() {
+    let pcie = fdt::parse(B).unwrap().pcie.expect("QEMU virt has PCIe");
+    assert_eq!((pcie.ecam, pcie.ecam_size), (0x40_1000_0000, 0x1000_0000));
+    assert_eq!((pcie.window, pcie.window_size), (0x1000_0000, 0x2eff_0000));
+}

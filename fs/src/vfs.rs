@@ -1,6 +1,7 @@
 //! One namespace over several filesystems. The root filesystem holds every path except
 //! those under `mnt/NAME/`, which belong to the volume mounted with that name. Open files
 //! are numbered, so that a handle stays small and stops working when its file is removed.
+//! A call that changes a volume flushes its disk before it returns.
 use crate::{FsError, Result};
 use alloc::boxed::Box;
 use alloc::string::String;
@@ -158,12 +159,14 @@ impl Vfs {
     pub fn create(&mut self, path: &[u8]) -> Result<File> {
         let (v, inner) = self.route(path)?;
         let node = self.volumes[v].fs.create(inner)?;
+        self.volumes[v].fs.flush()?;
         self.handle(v, node)
     }
 
     pub fn mkdir(&mut self, path: &[u8]) -> Result<()> {
         let (v, inner) = self.route(path)?;
-        self.volumes[v].fs.mkdir(inner)
+        self.volumes[v].fs.mkdir(inner)?;
+        self.volumes[v].fs.flush()
     }
 
     pub fn remove(&mut self, path: &[u8]) -> Result<()> {
@@ -178,7 +181,7 @@ impl Vfs {
                 }
             }
         }
-        Ok(())
+        self.volumes[v].fs.flush()
     }
 
     pub fn size(&mut self, f: File) -> Result<u64> {
@@ -193,12 +196,15 @@ impl Vfs {
 
     pub fn write(&mut self, f: File, off: u64, data: &[u8]) -> Result<usize> {
         let (fs, node) = self.node(f)?;
-        fs.write(node, off, data)
+        let done = fs.write(node, off, data)?;
+        fs.flush()?;
+        Ok(done)
     }
 
     pub fn truncate(&mut self, f: File) -> Result<()> {
         let (fs, node) = self.node(f)?;
-        fs.truncate(node)
+        fs.truncate(node)?;
+        fs.flush()
     }
 
     /// Every file of every volume in turn, as full paths. Paths longer than `NAME_MAX`
