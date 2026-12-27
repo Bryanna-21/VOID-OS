@@ -2,6 +2,7 @@ Nebula Mobile 0.3.0 (ARMv7-A) - privilege level 1
 dtb: 1048576 bytes  ram: 0x40000000+1024 MiB  cpus: 4  psci: Hvc
 mmu: on, 1024 MiB mapped
 memory: 1006 MiB free, 16 MiB kernel heap
+pci: configuration space is above 4 GiB, bus not scanned (QEMU: -machine highmem=off)
 storage: RAM disk, 4078 KiB free
 cpus online: 4
 -- self-test --

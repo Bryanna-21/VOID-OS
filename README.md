@@ -10,14 +10,15 @@ third-party crates.
 
 | Part | State |
 |---|---|
-| Kernel | Multi-core, per-process address spaces, ELF user programs, capabilities, IPC, virtio storage, GICv2/v3, PSCI |
+| Kernel | Multi-core, per-process address spaces, ELF user programs, capabilities, IPC, virtio, SD and UFS storage, GICv2/v3, PSCI |
 | Filesystems | NebFS as root; FAT32 and ext2 volumes, also in GPT or MBR partitions, under `mnt/` |
 | Bootloader | A/B slots with automatic fallback, SHA-256 checks and optional Ed25519 signatures; see `docs/BOOTLOADER.md` |
 | Screen and touch | virtio display and tablet; see `docs/DISPLAY.md` |
 | Userspace | `init`, a serial recovery shell, a launcher, and About, Files, Calc, Paint and Notes, each its own process |
+| Drivers | PCIe, SD and UFS used by the kernel; touch, power, buses and others tested only in simulation, see `docs/ARCHITECTURE.md` |
 | Workflows | Checks and boot tests on every push, nightly matrix, tagged releases |
 
-Not started: drivers for phone hardware, networking, audio, telephony, power management,
+Not started: drivers proven on phone hardware, networking, audio, telephony, power management,
 installing apps and running them in the background. The plan is in `docs/ROADMAP.md`.
 
 ## Build and run
@@ -36,11 +37,21 @@ scripts/check.sh              # format, lint, host tests; run before pushing
 python3 tools/ui-test.py aarch64     # tap the screen automatically
 python3 tools/shell-test.py aarch64  # drive init and the shell
 tools/boot-test.sh aarch64    # bootloader scenarios
-python3 tools/disk-test.py aarch64   # FAT32, ext2 and partitioned disks
+python3 tools/disk-test.py aarch64   # FAT32, ext2 and partitions, on virtio, SD and UFS
 ./matrix.sh                   # CPUs, RAM sizes, core counts
 ```
 
 Replace `aarch64` with `armv7` for 32-bit.
+
+To attach an SD card and a UFS disk (the card image size must be a power of two):
+
+```sh
+./run.sh aarch64 shell \
+  -device sdhci-pci -drive if=none,id=sd,file=card.img,format=raw -device sd-card,drive=sd \
+  -device ufs,id=ufs0 -drive if=none,id=u0,file=ufs.img,format=raw -device ufs-lu,drive=u0,bus=ufs0
+```
+
+For `armv7` add `-machine highmem=off`.
 
 Cargo builds for bare metal by default (`.cargo/config.toml`), so name your own machine to
 run the unit tests by hand: `cargo test --target x86_64-unknown-linux-gnu`.
@@ -51,7 +62,7 @@ run the unit tests by hand: `cargo test --target x86_64-unknown-linux-gnu`.
 kernel/      the kernel; see docs/ARCHITECTURE.md
 userspace/   libos, init, shell, launcher and apps
 fs/          filesystems
-drivers/     device drivers (so far: block devices and partitions)
+drivers/     device drivers: buses, storage, display, input, power, network
 boot/        Nebula Boot, one board file per hardware target
 tools/       boot disk tool and QEMU tests
 scripts/     local and CI checks

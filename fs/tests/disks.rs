@@ -623,3 +623,46 @@ fn gpt_tables_written_by_sfdisk_are_read() {
     d.0[last + 40] ^= 1;
     assert!(partitions(&mut d).is_empty(), "both copies damaged");
 }
+
+/// A disk that counts how often it is told to make writes durable.
+struct Counting(MemDisk, std::rc::Rc<std::cell::Cell<u32>>);
+
+impl BlockDevice for Counting {
+    fn sectors(&self) -> u64 {
+        self.0.sectors()
+    }
+    fn read(
+        &mut self,
+        lba: u64,
+        buf: &mut [u8; 512],
+    ) -> nebula_drivers::storage::block::Result<()> {
+        self.0.read(lba, buf)
+    }
+    fn write(&mut self, lba: u64, buf: &[u8; 512]) -> nebula_drivers::storage::block::Result<()> {
+        self.0.write(lba, buf)
+    }
+    fn flush(&mut self) -> nebula_drivers::storage::block::Result<()> {
+        self.1.set(self.1.get() + 1);
+        Ok(())
+    }
+}
+
+#[test]
+fn every_change_is_flushed_before_the_call_returns() {
+    let flushes = std::rc::Rc::new(std::cell::Cell::new(0));
+    let disk = Counting(MemDisk::new(4096), flushes.clone());
+    let mut vfs = Vfs::new(Box::new(nebfs::Fs::format(disk, 64).unwrap()));
+    let mut last = flushes.get();
+    let mut flushed = |what: &str| {
+        assert!(flushes.get() > last, "{what} was not flushed");
+        last = flushes.get();
+    };
+    let file = vfs.create(b"note").unwrap();
+    flushed("create");
+    vfs.write(file, 0, b"text").unwrap();
+    flushed("write");
+    vfs.truncate(file).unwrap();
+    flushed("truncate");
+    vfs.remove(b"note").unwrap();
+    flushed("remove");
+}
