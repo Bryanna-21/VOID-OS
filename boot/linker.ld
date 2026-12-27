@@ -1,5 +1,5 @@
-/* Linked at 256 MiB into RAM; the entry code moves itself there from wherever it was
- * loaded, leaving the kernel's load address free. */
+/* Nebula Boot, both processors. Linked at 256 MiB into RAM; the entry code moves itself
+ * there from wherever it was loaded, leaving the kernel's load address free. */
 ENTRY(_start)
 SECTIONS
 {

@@ -8,6 +8,7 @@
 | `userspace/` | EL0 (PL0) | `libos`, `init`, `shell`, `launcher` and the apps |
 | `boot/` | before the kernel | Nebula Boot, see `BOOTLOADER.md` |
 | `fs/` | in the kernel, and in host tests | VFS, block cache, NebFS, FAT32, ext2 |
+| `tools/xtask/` | on the development machine | builds, checks, runs and packages: `cargo xtask` |
 | `drivers/` | in the kernel, and in host tests | hardware drivers behind a small register and delay interface; see below |
 
 `kernel/src` is one package with two targets. The library (`lib.rs`) is the logic that

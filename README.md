@@ -34,6 +34,7 @@ Needs Rust 1.97.0 with `rust-src` (`rust-toolchain.toml` asks rustup for it),
 ./run.sh aarch64 shell        # recovery shell on the console; type help
 ./run.sh aarch64 gui          # the launcher in a window, shell on the console
 scripts/check.sh              # format, lint, host tests; run before pushing
+cargo xtask                   # the tool behind the three scripts above; lists its commands
 python3 tools/ui-test.py aarch64     # tap the screen automatically
 python3 tools/shell-test.py aarch64  # drive init and the shell
 tools/boot-test.sh aarch64    # bootloader scenarios
@@ -64,7 +65,7 @@ userspace/   libos, init, shell, launcher and apps
 fs/          filesystems
 drivers/     device drivers: buses, storage, display, input, power, network
 boot/        Nebula Boot, one board file per hardware target
-tools/       boot disk tool and QEMU tests
+tools/       xtask (build tool), boot disk tool and QEMU tests
 scripts/     local and CI checks
 docs/        architecture, porting, screen, bootloader, roadmap
 .github/     workflows

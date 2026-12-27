@@ -7,6 +7,12 @@ description = "Nebula Boot: A/B bootloader with image verification"
 
 [workspace]
 
+[[bin]]
+name = "nebula-boot"
+path = "src/main.rs"
+test = false
+bench = false
+
 [profile.release]
 panic = "abort"
 opt-level = "s"

@@ -11,6 +11,7 @@
 - Automated tests and release workflows
 - Filesystems in their own crate: NebFS, FAT32 and ext2, with GPT and MBR partitions
 - A drivers crate; PCIe, SD and UFS storage work in the emulator
+- `cargo xtask`: one tool to build, check, run and package
 
 ## Plan
 

@@ -1,9 +1,10 @@
 # Nebula Mobile. `kernel/` is in this workspace. `userspace/` (programs that run on the
-# OS) and `boot/` (the bootloader) are workspaces of their own, built by ./build.sh.
+# OS), `boot/` (the bootloader) and `tools/xtask/` (the build tool, which runs on your own
+# machine) are workspaces of their own. ./build.sh, or `cargo xtask build`, builds them.
 [workspace]
 resolver = "3"
 members = ["kernel", "drivers", "fs"]
-exclude = ["boot", "userspace"]
+exclude = ["boot", "userspace", "tools/xtask"]
 
 [profile.dev]
 panic = "abort"

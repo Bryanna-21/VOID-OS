@@ -33,6 +33,8 @@ jobs:
           NEBULA_BOOT_PUBKEY: ${{ vars.NEBULA_BOOT_PUBKEY }}
         run: bash scripts/ci-run.sh "Release build" bash build.sh
       - name: Package
+        env:
+          NEBULA_BOOT_PUBKEY: ${{ vars.NEBULA_BOOT_PUBKEY }}
         run: |
           mkdir release
           cp dist/aarch64/Image release/nebula-kernel-aarch64
@@ -40,9 +42,13 @@ jobs:
           cp dist/armv7/zImage release/nebula-kernel-armv7
           cp dist/armv7/Boot release/nebula-boot-armv7
           cp tools/mkboot.py LICENSE release/
-          # Bootable disk images: the kernel in slot A, started by nebula-boot-<arch>.
-          python3 tools/mkboot.py create release/nebula-aarch64.img --arch aarch64 dist/aarch64/Image
-          python3 tools/mkboot.py create release/nebula-armv7.img --arch armv7 dist/armv7/zImage
+          # Bootable disk images: the kernel in slot A, started by nebula-boot-<arch>. A loader
+          # built with a key would refuse unsigned ones, and the key is not here, so then
+          # they are left out: sign your own with `cargo xtask mkimg <arch> --key KEY.pem`.
+          if [[ -z "$NEBULA_BOOT_PUBKEY" ]]; then
+            python3 tools/mkboot.py create release/nebula-aarch64.img --arch aarch64 dist/aarch64/Image
+            python3 tools/mkboot.py create release/nebula-armv7.img --arch armv7 dist/armv7/zImage
+          fi
           git archive --format=zip --prefix=nebula/ -o "release/nebula-source-$GITHUB_REF_NAME.zip" HEAD
           (cd release && sha256sum * > SHA256SUMS)
       - name: Publish
