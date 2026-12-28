@@ -26,7 +26,9 @@ fn start_shell() -> isize {
 }
 
 fn start_launcher() -> isize {
-    launch(FS, "sys/launcher", &[(FS, ALL), (DISPLAY, ALL)])
+    // The launcher alone may watch for the close gesture; it does not pass that on.
+    let screen = ALL | RIGHT_CONTROL;
+    launch(FS, "sys/launcher", &[(FS, ALL), (DISPLAY, screen)])
 }
 
 /// Keep `name` running until it has stopped too often.

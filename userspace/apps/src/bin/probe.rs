@@ -88,6 +88,23 @@ fn run(mode: usize) -> usize {
         },
         // Has only what it was given: try to create a file through handle 0.
         11 => (open(BOOT_HANDLE, "intruder", OPEN_CREATE | OPEN_WRITE) == E_PERM) as usize,
+        // Never ends: killed while running.
+        12 => loop {
+            core::hint::spin_loop();
+        },
+        // Never ends by itself: killed while asleep.
+        13 => loop {
+            sleep(1_000_000);
+        },
+        // Waits for a message that cannot come while it holds the only handle, after
+        // starting a child of its own: killed while blocked, child and all.
+        14 => {
+            let child = spawn(BOOT_HANDLE, "sys/probe", NO_HANDLE, 0, 13);
+            let mut m = [0u8; MSG_BYTES];
+            wait(child as usize);
+            recv(BOOT_HANDLE, &mut m);
+            100
+        }
         _ => 100,
     }
 }

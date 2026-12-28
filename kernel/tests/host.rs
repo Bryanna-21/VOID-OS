@@ -749,3 +749,40 @@ fn fdt_finds_the_pcie_bridge() {
     assert_eq!((pcie.ecam, pcie.ecam_size), (0x40_1000_0000, 0x1000_0000));
     assert_eq!((pcie.window, pcie.window_size), (0x1000_0000, 0x2eff_0000));
 }
+
+#[test]
+fn touches_wait_in_order_and_a_held_finger_is_timed() {
+    use nebula_core::touch::{Phase, Queue, Touch};
+    let at = |phase, x, y| Touch { phase, x, y };
+    let area = (100, 700, 200, 50);
+    let mut q = Queue::new();
+    assert_eq!((q.pop(), q.held(area, 5)), (None, 0));
+    q.push(at(Phase::Down, 150, 720), 10);
+    assert_eq!(q.held(area, 210), 200);
+    // Asking did not take the touch away.
+    q.push(at(Phase::Move, 160, 721), 11);
+    assert_eq!(q.pop(), Some(at(Phase::Down, 150, 720)));
+    assert_eq!(q.held(area, 60), 50);
+    // Sliding out of the area, or lifting, ends it.
+    q.push(at(Phase::Move, 10, 10), 12);
+    assert_eq!(q.held(area, 500), 0);
+    q.push(at(Phase::Up, 150, 720), 13);
+    assert_eq!(q.held(area, 500), 0);
+    // A finger that came down elsewhere does not count.
+    q.push(at(Phase::Down, 10, 10), 20);
+    q.push(at(Phase::Move, 150, 720), 21);
+    assert_eq!(q.held(area, 500), 0);
+    // With nobody reading, movement is dropped before taps.
+    let mut q = Queue::new();
+    q.push(at(Phase::Down, 1, 1), 0);
+    for i in 0..200 {
+        q.push(at(Phase::Move, i, 0), 0);
+    }
+    assert_eq!(q.pop(), Some(at(Phase::Down, 1, 1)));
+    let mut q = Queue::new();
+    for i in 0..100 {
+        q.push(at(Phase::Up, i, 0), 0);
+    }
+    let kept: Vec<u16> = std::iter::from_fn(|| q.pop()).map(|t| t.x).collect();
+    assert_eq!(kept, (36..100).collect::<Vec<_>>());
+}

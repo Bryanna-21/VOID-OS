@@ -13,7 +13,7 @@ pub struct Entry {
     pub user_only: bool,
 }
 
-const COUNT: usize = SYS_TOUCH + 1;
+const COUNT: usize = SYS_SET_CLOCK + 1;
 
 static TABLE: [Option<Entry>; COUNT] = {
     const fn any(handler: Handler) -> Option<Entry> {
@@ -52,6 +52,10 @@ static TABLE: [Option<Entry>; COUNT] = {
     t[SYS_SCREEN] = user(sys_screen);
     t[SYS_BLIT] = user(sys_blit);
     t[SYS_TOUCH] = user(sys_touch);
+    t[SYS_HELD] = user(sys_held);
+    t[SYS_KILL] = user(sys_kill);
+    t[SYS_TIME] = user(sys_time);
+    t[SYS_SET_CLOCK] = user(sys_set_clock);
     t
 };
 

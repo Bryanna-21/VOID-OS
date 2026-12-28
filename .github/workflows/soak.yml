@@ -1,0 +1,23 @@
+# Scheduled and manual runs only happen from the repository's default branch.
+name: Weekly soak test
+on:
+  schedule:
+    - cron: "41 1 * * 0" # Sundays, 04:41 in Nairobi
+  workflow_dispatch:
+permissions:
+  contents: read
+
+jobs:
+  soak:
+    name: Long use (${{ matrix.arch }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [aarch64, armv7]
+    steps:
+      - uses: actions/checkout@v7
+      - run: bash scripts/ci-run.sh "Install tools" bash scripts/setup-ci.sh
+      - run: bash scripts/ci-run.sh "Build ${{ matrix.arch }}" bash build.sh ${{ matrix.arch }}
+      - run: bash scripts/ci-run.sh "Soak ${{ matrix.arch }}" python3 tools/soak-test.py ${{ matrix.arch }} --rounds 50

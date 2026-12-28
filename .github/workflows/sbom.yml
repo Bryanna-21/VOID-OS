@@ -1,0 +1,23 @@
+name: Bill of materials
+on:
+  push:
+    tags: ["v*"]
+  pull_request:
+    paths: ["**/Cargo.toml", "**/Cargo.lock", "scripts/sbom.py"]
+  workflow_dispatch:
+permissions:
+  contents: read
+
+jobs:
+  sbom:
+    name: SPDX list of packages
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - run: bash scripts/ci-run.sh "Bill of materials" python3 scripts/sbom.py void-os.spdx.json
+      - uses: actions/upload-artifact@v7
+        with:
+          name: sbom
+          path: void-os.spdx.json
+          if-no-files-found: error

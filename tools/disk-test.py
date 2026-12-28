@@ -6,6 +6,7 @@ Usage: tools/disk-test.py aarch64|armv7     (run ./build.sh first)
 Needs dosfstools, mtools, e2fsprogs and sfdisk.
 """
 import argparse
+import datetime
 import importlib.util
 import os
 import re
@@ -197,6 +198,11 @@ def phone_storage(arch, work):
         else:
             text = tool("debugfs", "-R", "cat /made-by-nebula.txt", path(image))
         check(f"{image}: Linux reads the new file", text == f"hello from {volume}".encode(), text)
+        if image == "sd.img":
+            listed = tool("mdir", "-i", path(image), "::/made-by-nebula.txt").decode()
+            now = datetime.datetime.now(datetime.timezone.utc)
+            days = {f"{d:%Y-%m-%d}" for d in (now, now - datetime.timedelta(hours=1))}
+            check("the new file carries today's date", any(d in listed for d in days), listed)
 
     # A card over 2 GiB is addressed by block, not by byte; and UFS behind a bridge.
     ext2(path("big.img"), 4096, work, {"on-big-card.txt": b"big card\n"})

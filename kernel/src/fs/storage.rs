@@ -1,6 +1,7 @@
 //! The filesystems. The root is NebFS, on a virtio disk if one holds it or is blank,
 //! otherwise in RAM. FAT32 and ext2 disks appear under `mnt/diskN/`. Only virtio disks
 //! are ever formatted; SD cards and UFS are used as they are.
+use crate::drivers::rtc;
 use crate::drivers::virtio_blk::VirtioBlk;
 use crate::mm as memory;
 use alloc::boxed::Box;
@@ -71,6 +72,8 @@ static mut FS: Option<Vfs> = None;
 
 /// Requires the kernel lock (or single-CPU boot).
 pub fn fs() -> &'static mut Vfs {
+    // Whatever is changed now is dated now.
+    nebula_fs::set_now(rtc::now());
     // SAFETY: serialised by the caller as documented.
     unsafe { (*(&raw mut FS)).as_mut().expect("filesystem") }
 }

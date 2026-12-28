@@ -1,5 +1,5 @@
 PASS the kernel found the screen and touch input
-PASS home screen shows five apps
+PASS home screen shows seven apps
 PASS ABOUT runs as its own process
 PASS FILES runs with read access only
 PASS the calculator computes 12*34
@@ -7,13 +7,25 @@ PASS sliding off a button cancels it
 PASS dragging a finger draws
 PASS the status bar clock keeps running
 PASS CLEAR empties the page
-PASS typing on the keyboard, DEL and ENTER work
+PASS capitals, small letters, signs, DEL and ENTER work
 PASS the note is still there when the app is opened again
+PASS a long note scrolls when dragged
+PASS typing returns to the end of the note
+PASS holding HOME leaves a working app and it saves
 PASS a crashing app is stopped and the launcher carries on
 PASS apps still start after a crash
+PASS a tap on HOME leaves a frozen app where it is
+PASS holding HOME closes a frozen app
 PASS twelve more launches leave free memory unchanged
 PASS no panics, bad blits refused, permissions enforced
 PASS the note survives a reboot
+PASS a long list of files scrolls when dragged
+PASS and stops at the top
+PASS CLOCK shows the date and time in Nairobi
+PASS the calendar moves to the next month
+PASS SETTINGS changes the time zone and clock style
+PASS the new time zone applies to other apps
+PASS settings survive a reboot
 PASS the boot log is shown on the screen
 PASS a fatal error is shown on the screen
 ui tests (aarch64): all passed

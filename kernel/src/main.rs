@@ -46,7 +46,7 @@ pub use init::{die, fatal, poweroff, ram_mib};
 mod init {
     use crate::arch::{self, Gic, RAM_BASE};
     use crate::console;
-    use crate::drivers::display;
+    use crate::drivers::{display, rtc};
     use crate::fs::storage;
     use crate::loader;
     use crate::mm::{self, frames};
@@ -71,9 +71,9 @@ mod init {
             )),*]
         };
     }
-    static PROGRAMS: [(&[u8], &[u8]); 10] = programs!(
+    static PROGRAMS: [(&[u8], &[u8]); 12] = programs!(
         "init", "shell", "launcher", "selftest", "probe", "about", "files", "calc", "paint",
-        "notes"
+        "notes", "clock", "settings"
     );
 
     static RAM_MIB: AtomicUsize = AtomicUsize::new(0);
@@ -260,7 +260,11 @@ mod init {
             let init = sched::slot(pid & 0xff)
                 .as_mut()
                 .ok_or(KernelError::NotFound)?;
-            init.caps.insert(cap(Object::Display))?;
+            // RIGHT_CONTROL is what lets the launcher watch for the close gesture.
+            init.caps.insert(Cap {
+                rights: all | RIGHT_CONTROL,
+                ..cap(Object::Display)
+            })?;
         }
         Ok(())
     }
@@ -290,6 +294,9 @@ mod init {
         );
         init_memory(dtb_ptr, &info);
         init_interrupts(&info);
+        if let Some(at) = info.rtc {
+            rtc::init(at);
+        }
 
         let args = &info.bootargs[..info.bootargs_len];
         let test: Option<extern "C" fn(usize)> = match args {

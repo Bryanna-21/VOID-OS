@@ -50,6 +50,7 @@ jobs:
             python3 tools/mkboot.py create release/nebula-armv7.img --arch armv7 dist/armv7/zImage
           fi
           git archive --format=zip --prefix=nebula/ -o "release/nebula-source-$GITHUB_REF_NAME.zip" HEAD
+          python3 scripts/sbom.py release/void-os.spdx.json
           (cd release && sha256sum * > SHA256SUMS)
       - name: Publish
         env:

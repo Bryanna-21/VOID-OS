@@ -6,7 +6,7 @@ use core::ptr::{read_volatile, write_volatile};
 use nebula_core::error::{KernelError, Result};
 use nebula_core::fdt::BootInfo;
 use nebula_core::frame::PAGE;
-use nebula_core::touch::{Touch, Tracker};
+use nebula_core::touch::{Queue as Touches, Touch, Tracker};
 
 const GPU: u32 = 16;
 const INPUT: u32 = 18;
@@ -31,6 +31,7 @@ struct Screen {
     height: u32,
     pixels: usize,
     input: Option<(Queue, Tracker)>,
+    touches: Touches,
 }
 
 static mut SCREEN: Option<Screen> = None;
@@ -104,6 +105,7 @@ fn start_screen(mut q: Queue) -> Option<Screen> {
         height,
         pixels: pixels as usize,
         input: None,
+        touches: Touches::new(),
     })
 }
 
@@ -189,12 +191,16 @@ pub fn flush_all() {
     }
 }
 
-/// The next touch, if one is waiting.
-pub fn touch() -> Option<Touch> {
-    let (q, tracker) = screen()?.input.as_mut()?;
+/// Move what the input device has reported into the touch queue.
+fn pump(s: &mut Screen, now: u64) {
+    let Some((q, tracker)) = s.input.as_mut() else {
+        return;
+    };
     // Bounded, so a device that never stops talking cannot hold the kernel.
     for _ in 0..QSIZE * 4 {
-        let i = q.take()?;
+        let Some(i) = q.take() else {
+            break;
+        };
         let at = q.page + BUFFERS + i as usize * 8;
         // SAFETY: the device has handed this event buffer back.
         let (kind, code, value) = unsafe {
@@ -207,8 +213,22 @@ pub fn touch() -> Option<Touch> {
         q.offer(i);
         q.notify();
         if let Some(t) = tracker.event(kind, code, value) {
-            return Some(t);
+            s.touches.push(t, now);
         }
     }
-    None
+}
+
+/// The next touch, if one is waiting.
+pub fn touch(now: u64) -> Option<Touch> {
+    let s = screen()?;
+    pump(s, now);
+    s.touches.pop()
+}
+
+/// See `SYS_HELD`.
+pub fn held(area: (u32, u32, u32, u32), now: u64) -> u64 {
+    screen().map_or(0, |s| {
+        pump(s, now);
+        s.touches.held(area, now)
+    })
 }

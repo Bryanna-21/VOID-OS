@@ -35,6 +35,42 @@ pub fn yield_now() {
 pub fn sleep(ticks: usize) {
     call(SYS_SLEEP, [ticks, 0, 0, 0, 0]);
 }
+/// The time now and how to show it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Time {
+    /// Seconds since 1970 in UTC, or 0 if the machine has no clock.
+    pub utc: u32,
+    pub zone: i32,
+    /// 12 or 24.
+    pub hours: u32,
+}
+
+impl Time {
+    /// Seconds since 1970 as a clock in the chosen zone shows them.
+    pub fn local(&self) -> u64 {
+        u64::from(self.utc).saturating_add_signed(i64::from(self.zone) * 60)
+    }
+}
+
+pub fn time() -> Time {
+    let mut words = [0u32; 3];
+    if call(SYS_TIME, [words.as_mut_ptr() as usize, 0, 0, 0, 0]) != 0 {
+        return Time::default();
+    }
+    Time {
+        utc: words[0],
+        zone: words[1] as i32,
+        hours: words[2],
+    }
+}
+
+pub fn set_clock(display: usize, zone: i32, hours: u32) -> isize {
+    call(
+        SYS_SET_CLOCK,
+        [display, zone as usize, hours as usize, 0, 0],
+    )
+}
+
 pub fn ticks() -> usize {
     call(SYS_TICKS, [0; 5]) as usize
 }
@@ -92,6 +128,18 @@ pub fn spawn(fs: usize, name: &str, give: usize, mask: u32, arg: usize) -> isize
 }
 pub fn wait(pid: usize) -> isize {
     call(SYS_WAIT, [pid, 0, 0, 0, 0])
+}
+/// Like `wait`, but answers `E_AGAIN` while the child is still running.
+pub fn try_wait(pid: usize) -> isize {
+    call(SYS_WAIT, [pid, WAIT_NOW, 0, 0, 0])
+}
+pub fn kill(pid: usize) -> isize {
+    call(SYS_KILL, [pid, 0, 0, 0, 0])
+}
+/// Ticks for which a finger has been held inside `r`; see `SYS_HELD`.
+pub fn held(display: usize, r: gfx::Rect) -> usize {
+    let v = call(SYS_HELD, [display, r.x << 16 | r.y, r.w << 16 | r.h, 0, 0]);
+    usize::try_from(v).unwrap_or(0)
 }
 pub fn endpoint() -> isize {
     call(SYS_EP_CREATE, [0; 5])

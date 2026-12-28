@@ -50,6 +50,8 @@ pub struct BootInfo {
     pub psci: PsciConduit,
     pub gic: GicKind,
     pub uart: Option<u64>,
+    /// An Arm PL031 real-time clock.
+    pub rtc: Option<u64>,
     pub pcie: Option<Pcie>,
     pub virtio: [u64; MAX_VIRTIO],
     pub virtio_count: usize,
@@ -107,6 +109,7 @@ struct Node {
     gic2: bool,
     gic3: bool,
     uart: bool,
+    rtc: bool,
     virtio: bool,
     pcie: bool,
     /// Size given with the first `reg` address.
@@ -151,6 +154,7 @@ pub fn parse(blob: &[u8]) -> Result<BootInfo, FdtError> {
         psci: PsciConduit::Absent,
         gic: GicKind::None,
         uart: None,
+        rtc: None,
         pcie: None,
         virtio: [0; MAX_VIRTIO],
         virtio_count: 0,
@@ -241,6 +245,9 @@ pub fn parse(blob: &[u8]) -> Result<BootInfo, FdtError> {
                         if node.uart && info.uart.is_none() {
                             info.uart = Some(node.reg[0]);
                         }
+                        if node.rtc && info.rtc.is_none() {
+                            info.rtc = Some(node.reg[0]);
+                        }
                         if node.virtio && info.virtio_count < MAX_VIRTIO {
                             info.virtio[info.virtio_count] = node.reg[0];
                             info.virtio_count += 1;
@@ -272,6 +279,7 @@ pub fn parse(blob: &[u8]) -> Result<BootInfo, FdtError> {
                 } else if depth == 2 {
                     if pname == b"compatible" {
                         node.uart = has_compat(data, b"arm,pl011");
+                        node.rtc = has_compat(data, b"arm,pl031");
                         node.virtio = has_compat(data, b"virtio,mmio");
                         node.pcie = has_compat(data, b"pci-host-ecam-generic");
                         node.gic3 = has_compat(data, b"arm,gic-v3");

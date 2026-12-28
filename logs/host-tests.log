@@ -1,31 +1,31 @@
-    Finished `test` profile [optimized + debuginfo] target(s) in 0.04s
+    Finished `test` profile [optimized + debuginfo] target(s) in 0.05s
      Running unittests src/lib.rs (target/x86_64-unknown-linux-gnu/debug/deps/nebula_drivers-f80f33131810bc31)
 
 running 24 tests
 test bus::pcie::tests::a_region_that_does_not_fit_is_not_given_an_address ... ok
 test bus::i2c::tests::bit_banged_transfers_reach_the_device ... ok
-test bus::pcie::tests::devices_behind_a_bridge_get_addresses_inside_its_window ... ok
 test bus::sdio::tests::registers_and_blocks ... ok
-test display::dsi::tests::every_single_bit_error_is_distinct ... ok
+test bus::pcie::tests::devices_behind_a_bridge_get_addresses_inside_its_window ... ok
 test bus::spi::tests::all_four_modes ... ok
+test display::dsi::tests::every_single_bit_error_is_distinct ... ok
 test display::dsi::tests::known_packets ... ok
 test display::framebuffer::tests::formats_and_clipping ... ok
 test input::event::tests::fingers_go_down_move_and_up ... ok
 test input::focaltech::tests::reads_points_and_drops_lifted_fingers ... ok
-test input::goodix::tests::reads_reports_and_clears_them ... ok
 test net::modem::tests::a_silent_modem_times_out ... ok
+test input::goodix::tests::reads_reports_and_clears_them ... ok
 test net::tests::frames_round_trip ... ok
 test net::modem::tests::status_messages_and_calls ... ok
 test net::wifi::tests::probe_requests_are_broadcast ... ok
-test net::wifi::tests::reads_names_channels_and_security ... ok
 test power::battery::tests::voltage_and_charge ... ok
+test net::wifi::tests::reads_names_channels_and_security ... ok
 test power::pmic::tests::supplies_are_changed_without_touching_their_neighbours ... ok
 test storage::block::tests::crc_known_answer ... ok
-test storage::block::tests::partitions_stay_inside_their_range ... ok
 test storage::block::tests::mbr_entries_are_checked ... ok
+test storage::block::tests::partitions_stay_inside_their_range ... ok
 test storage::sdhci::tests::every_kind_of_card_reads_and_writes ... ok
-test storage::sdhci::tests::missing_card_and_dead_controller_are_errors_not_hangs ... ok
 test storage::ufs::tests::a_dead_controller_is_an_error_not_a_hang ... ok
+test storage::sdhci::tests::missing_card_and_dead_controller_are_errors_not_hangs ... ok
 
 test result: ok. 24 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
@@ -52,7 +52,7 @@ test random_operations_match_a_model ... ok
 test vfs_joins_volumes_and_handles_go_stale ... ok
 test damaged_volumes_do_not_panic ... ok
 
-test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 8.91s
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 9.19s
 
      Running tests/nebfs.rs (target/x86_64-unknown-linux-gnu/debug/deps/nebfs-c9cff041c38c5809)
 
@@ -70,13 +70,13 @@ test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 
      Running tests/host.rs (target/x86_64-unknown-linux-gnu/debug/deps/host-e9dab48bfa776c1f)
 
-running 33 tests
+running 34 tests
 test boot_control_survives_a_torn_write ... ok
 test armv7_descriptors_match_architecture_bits ... ok
 test boot_slots_try_then_fall_back ... ok
-test capabilities_only_lose_rights ... ok
-test drawing_stays_inside_the_canvas ... ok
 test boot_image_is_verified ... ok
+test drawing_stays_inside_the_canvas ... ok
+test capabilities_only_lose_rights ... ok
 test elf_accepts_valid_and_rejects_hostile ... ok
 test every_error_has_its_own_abi_code ... ok
 test fdt_finds_the_pcie_bridge ... ok
@@ -102,10 +102,11 @@ test sha256_known_answers ... ok
 test sha512_matches_reference ... ok
 test text_log_keeps_the_newest_lines_and_wraps_them ... ok
 test touches_are_assembled_scaled_and_packed ... ok
+test touches_wait_in_order_and_a_held_finger_is_timed ... ok
 test user_pages_are_el0_only_where_intended ... ok
 test ed25519_matches_wycheproof_and_openssl ... ok
 
-test result: ok. 33 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.71s
+test result: ok. 34 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.86s
 
    Doc-tests nebula_drivers
 
@@ -125,8 +126,8 @@ running 0 tests
 
 test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.04s
-     Running unittests src/lib.rs (target/host-boot/x86_64-unknown-linux-gnu/debug/deps/nebula_boot-10e12fb1e94b8f1e)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.05s
+     Running unittests src/lib.rs (../target/host-boot/x86_64-unknown-linux-gnu/debug/deps/nebula_boot-10e12fb1e94b8f1e)
 
 running 3 tests
 test dtb::tests::conflicts_are_found ... ok
@@ -136,7 +137,7 @@ test dtb::tests::lengths_outside_reason_or_ram_are_refused ... ok
 test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.04s
-     Running unittests src/main.rs (target/host-xtask/x86_64-unknown-linux-gnu/debug/deps/xtask-7c3f12adba782c0b)
+     Running unittests src/main.rs (../../target/host-xtask/x86_64-unknown-linux-gnu/debug/deps/xtask-7c3f12adba782c0b)
 
 running 4 tests
 test image::tests::kernels_that_do_not_fit_are_refused ... ok
@@ -145,4 +146,26 @@ test package::tests::crc_of_the_standard_check_string ... ok
 test package::tests::another_program_reads_the_zip ... ok
 
 test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.12s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.04s
+     Running unittests src/lib.rs (../target/host-user/x86_64-unknown-linux-gnu/debug/deps/libos-75a33386fdfb2139)
+
+running 9 tests
+test edit::tests::keyboard_keys_are_distinct_and_stay_inside_their_area ... ok
+test calc::tests::calculator ... ok
+test edit::tests::scrolling_follows_the_finger_and_stops_at_the_ends ... ok
+test edit::tests::shift_is_used_once_or_locked ... ok
+test io::tests::line_editing ... ok
+test io::tests::words ... ok
+test settings::tests::dates_are_right_around_leap_days ... ok
+test settings::tests::settings_survive_a_round_trip_and_ignore_damage ... ok
+test edit::tests::note_edits_stays_in_bounds_and_wraps ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests libos
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 

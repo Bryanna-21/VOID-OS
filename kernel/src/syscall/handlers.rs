@@ -3,11 +3,13 @@ use super::Out;
 use crate::arch;
 use crate::console;
 use crate::drivers::display;
+use crate::drivers::rtc;
 use crate::fs::storage;
 use crate::loader;
 use crate::mm::{self, vmm};
 use crate::sched::{self, Process, Wait, cpu};
 use alloc::vec;
+use core::sync::atomic::{AtomicI32, AtomicU32, Ordering::SeqCst};
 use nebula_core::abi::*;
 use nebula_core::cap::{Cap, Object};
 use nebula_core::error::{KernelError, Result};
@@ -150,9 +152,45 @@ pub fn sys_wait(a: Args) -> Result<Out> {
     let me = process()?.pid;
     match sched::wait(a[0], me) {
         Wait::Done(s) => value(s),
+        Wait::Running if a[1] & WAIT_NOW != 0 => Err(KernelError::Again),
         Wait::Running => Ok(Out::Block),
         Wait::Unknown => Err(KernelError::NotFound),
     }
+}
+
+pub fn sys_kill(a: Args) -> Result<Out> {
+    let me = process()?.pid;
+    if sched::kill(a[0], me) {
+        value(0)
+    } else {
+        Err(KernelError::NotFound)
+    }
+}
+
+// ---- time -------------------------------------------------------------------------
+/// How the time is shown, set by the launcher from the saved settings.
+static ZONE: AtomicI32 = AtomicI32::new(0);
+static HOURS: AtomicU32 = AtomicU32::new(24);
+
+pub fn sys_time(a: Args) -> Result<Out> {
+    let words = [rtc::now(), ZONE.load(SeqCst) as u32, HOURS.load(SeqCst)];
+    let mut bytes = [0u8; 12];
+    for (i, w) in words.iter().enumerate() {
+        bytes[i * 4..i * 4 + 4].copy_from_slice(&w.to_le_bytes());
+    }
+    vmm::copy_out(a[0] as u64, &bytes)?;
+    value(0)
+}
+
+pub fn sys_set_clock(a: Args) -> Result<Out> {
+    display_of(a[0], RIGHT_CONTROL)?;
+    let (zone, hours) = (a[1] as i32, a[2]);
+    if !(ZONE_MIN..=ZONE_MAX).contains(&zone) || !(hours == 12 || hours == 24) {
+        return Err(KernelError::Invalid);
+    }
+    ZONE.store(zone, SeqCst);
+    HOURS.store(hours as u32, SeqCst);
+    value(0)
 }
 
 pub fn sys_map(a: Args) -> Result<Out> {
@@ -347,5 +385,13 @@ pub fn sys_blit(a: Args) -> Result<Out> {
 
 pub fn sys_touch(a: Args) -> Result<Out> {
     display_of(a[0], RIGHT_READ)?;
-    value(display::touch().map_or(0, |t| t.pack()))
+    value(display::touch(sched::scheduler().now).map_or(0, |t| t.pack()))
+}
+
+pub fn sys_held(a: Args) -> Result<Out> {
+    display_of(a[0], RIGHT_CONTROL)?;
+    let pair = |v: usize| ((v >> 16) as u32 & 0xffff, v as u32 & 0xffff);
+    let ((x, y), (w, h)) = (pair(a[1]), pair(a[2]));
+    let held = display::held((x, y, w, h), sched::scheduler().now);
+    value(held.min(i32::MAX as u64) as usize)
 }

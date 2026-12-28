@@ -2,6 +2,7 @@
 //! it needs, and comes back when it ends.
 #![cfg_attr(target_os = "none", no_std, no_main)]
 use libos::gfx::Rect;
+use libos::settings::{self, Settings};
 use libos::ui::{self, Screen, TOP, Text, Ui};
 use libos::*;
 
@@ -29,7 +30,7 @@ struct App {
     needs: Needs,
 }
 
-const APPS: [App; 5] = [
+const APPS: [App; 7] = [
     App {
         name: "ABOUT",
         path: "sys/about",
@@ -60,6 +61,18 @@ const APPS: [App; 5] = [
         colour: 0x009b_51e0,
         needs: Needs::OneFile("home/note"),
     },
+    App {
+        name: "CLOCK",
+        path: "sys/clock",
+        colour: 0x0014_9e9e,
+        needs: Needs::Nothing,
+    },
+    App {
+        name: "SETTINGS",
+        path: "sys/settings",
+        colour: 0x0060_6a80,
+        needs: Needs::OneFile(settings::PATH),
+    },
 ];
 
 struct Home {
@@ -70,19 +83,34 @@ struct Home {
 
 fn icon(ui: &Ui, i: usize) -> Rect {
     let body = ui.body().h;
-    let side = (ui.width * 3 / 10).min(body / 4);
-    let gap = (ui.width - 2 * side) / 3;
+    let side = (ui.width / 4).min(body / 4);
+    let gap = (ui.width - 3 * side) / 4;
     let down = gap.min((body - 3 * side) / 4);
     Rect {
-        x: gap + (i % 2) * (side + gap),
-        y: TOP + down + (i / 2) * (side + down),
+        x: gap + (i % 3) * (side + gap),
+        y: TOP + down + (i / 3) * (side + down),
         w: side,
         h: side,
     }
 }
 
+/// Tell the kernel how the saved settings want the time shown.
+fn apply_settings(held: Held) {
+    let file = open(held.fs, settings::PATH, 0);
+    let s = if file < 0 {
+        Settings::default()
+    } else {
+        let s = Settings::load(file as usize);
+        close(file as usize);
+        s
+    };
+    if set_clock(held.display, s.zone, s.hours) != 0 {
+        println!("launcher: FAIL could not set the clock style");
+    }
+}
+
 /// Start the app and wait until it ends.
-fn start(held: Held, app: &App) -> Result<(), &'static str> {
+fn start(held: Held, app: &App, home: Rect) -> Result<(), &'static str> {
     let Held { fs, display } = held;
     let all = RIGHT_READ | RIGHT_WRITE;
     let screen = (display, all);
@@ -103,12 +131,31 @@ fn start(held: Held, app: &App) -> Result<(), &'static str> {
         return Err("COULD NOT START");
     }
     println!("launcher: started {} pid {pid}", app.name);
-    let status = wait(pid as usize);
+    let status = watch(display, home, app, pid as usize);
+    // What was tapped on a frozen app was not meant for the home screen.
+    while next_touch(display).is_some() {}
     println!("launcher: {} ended with {status}", app.name);
-    if status == 0 {
-        Ok(())
-    } else {
-        Err("STOPPED UNEXPECTEDLY")
+    apply_settings(held);
+    match status {
+        0 => Ok(()),
+        s if s == STATUS_KILLED as isize => Err("WAS CLOSED"),
+        _ => Err("STOPPED UNEXPECTEDLY"),
+    }
+}
+
+/// Wait for the app to end, closing it if HOME is held and it does not leave by itself.
+fn watch(display: usize, home: Rect, app: &App, pid: usize) -> isize {
+    let mut closing = false;
+    loop {
+        let status = try_wait(pid);
+        if status != E_AGAIN {
+            return status;
+        }
+        if !closing && held(display, home) >= ui::HOLD_CLOSE {
+            println!("launcher: {} is not responding, closing it", app.name);
+            closing = kill(pid) == 0;
+        }
+        sleep(5);
     }
 }
 
@@ -149,7 +196,8 @@ impl Screen for Home {
     fn press(&mut self, ui: &mut Ui, button: Rect) {
         if let Some(app) = APPS.iter().enumerate().find(|a| icon(ui, a.0) == button) {
             let app = app.1;
-            self.notice = start(self.held, app).err().map(|why| (app.name, why));
+            let outcome = start(self.held, app, ui.home_button());
+            self.notice = outcome.err().map(|why| (app.name, why));
         }
     }
 }
@@ -187,6 +235,7 @@ fn main(count: usize) -> usize {
         println!("launcher: FAIL the kernel accepted a bad blit");
         return 1;
     }
+    apply_settings(Held { fs, display });
     println!("launcher: ready");
     let mut home = Home {
         held: Held { fs, display },

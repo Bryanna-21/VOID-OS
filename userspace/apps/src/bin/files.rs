@@ -1,9 +1,35 @@
 //! Lists the files. Given read access only.
 #![cfg_attr(target_os = "none", no_std, no_main)]
-use libos::ui::{self, Screen, Ui};
+use libos::edit;
+use libos::touch::Phase;
+use libos::ui::{self, Screen, Text, Ui};
 use libos::*;
 
-struct Files(usize);
+struct Files {
+    fs: usize,
+    /// Index of the file on the first row.
+    first: usize,
+    /// Where a drag began, and the first row then.
+    drag: Option<(usize, usize)>,
+}
+
+/// Height of a row, as `Ui::line` draws them.
+const ROW: usize = 30;
+
+fn rows(ui: &Ui) -> usize {
+    (ui.body().h - 70) / ROW
+}
+
+impl Files {
+    fn count(&self) -> usize {
+        let mut name = [0u8; NAME_MAX];
+        let mut n = 0;
+        while list(self.fs, n, &mut name) >= 0 {
+            n += 1;
+        }
+        n
+    }
+}
 
 impl Screen for Files {
     fn title(&self) -> &'static [u8] {
@@ -11,14 +37,43 @@ impl Screen for Files {
     }
 
     fn draw(&mut self, ui: &mut Ui) {
+        let total = self.count();
+        let rows = rows(ui);
+        self.first = self.first.min(total.saturating_sub(rows));
         let mut name = [0u8; NAME_MAX];
-        let rows = (ui.body().h - 40) / 30;
         for i in 0..rows {
-            let n = list(self.0, i, &mut name);
+            let n = list(self.fs, self.first + i, &mut name);
             if n < 0 {
                 break;
             }
             ui.line(i, ui::WHITE, &name[..n as usize]);
+        }
+        if total > rows {
+            let shown = Text::of(format_args!(
+                "{}-{} OF {total}  DRAG TO SCROLL",
+                self.first + 1,
+                self.first + rows
+            ));
+            ui.line(rows, ui::GREY, shown.get());
+        }
+    }
+
+    fn drag(&mut self, ui: &mut Ui, phase: Phase, _x: usize, y: usize) {
+        if phase == Phase::Down {
+            self.drag = Some((y, self.first));
+            return;
+        }
+        let Some((from, first)) = self.drag else {
+            return;
+        };
+        let next = edit::scrolled(first, from, y, ROW, self.count(), rows(ui));
+        if next != self.first {
+            self.first = next;
+            ui.repaint(self);
+        }
+        if phase == Phase::Up {
+            println!("files: showing from {}", self.first + 1);
+            self.drag = None;
         }
     }
 }
@@ -35,7 +90,12 @@ fn main(count: usize) -> usize {
     let Some(mut screen) = Ui::open(display) else {
         return 3;
     };
-    ui::run(&mut screen, &mut Files(fs), false);
+    let mut files = Files {
+        fs,
+        first: 0,
+        drag: None,
+    };
+    ui::run(&mut screen, &mut files, false);
     0
 }
 

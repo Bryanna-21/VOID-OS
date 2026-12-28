@@ -15,6 +15,12 @@ pub const ACCENT: u32 = 0x007c_5cff;
 pub const TOP: usize = 44;
 pub const BOTTOM: usize = 72;
 
+/// Holding HOME this long (in ticks) leaves at once, without waiting for the finger to
+/// lift.
+pub const HOLD_HOME: usize = 100;
+/// Holding HOME this long makes the launcher stop an app that has not left by itself.
+pub const HOLD_CLOSE: usize = 200;
+
 /// A short line of text assembled without allocation.
 pub struct Text {
     buf: [u8; 64],
@@ -40,6 +46,24 @@ impl core::fmt::Write for Text {
             self.len += 1;
         }
         Ok(())
+    }
+}
+
+/// "14:05:09", or "2:05:09 PM" in the 12-hour style.
+pub fn clock_text(now: Time) -> Text {
+    let t = crate::calendar::date_time(now.local());
+    if now.hours == 12 {
+        let half = if t.hour < 12 { "AM" } else { "PM" };
+        let hour = (t.hour + 11) % 12 + 1;
+        Text::of(format_args!(
+            "{hour}:{:02}:{:02} {half}",
+            t.minute, t.second
+        ))
+    } else {
+        Text::of(format_args!(
+            "{:02}:{:02}:{:02}",
+            t.hour, t.minute, t.second
+        ))
     }
 }
 
@@ -86,6 +110,14 @@ impl Ui {
         }
     }
 
+    /// Redraw only the space between the bars, and show it.
+    pub fn repaint(&mut self, screen: &mut impl Screen) {
+        let body = self.body();
+        self.canvas.rect(body.x, body.y, body.w, body.h, BACKGROUND);
+        screen.draw(self);
+        self.show(body);
+    }
+
     /// Everything between the status bar and the HOME button.
     pub fn body(&self) -> Rect {
         Rect {
@@ -119,8 +151,13 @@ impl Ui {
     fn status(&mut self, title: &[u8]) {
         self.canvas.rect(0, 0, self.width, TOP, BAR);
         self.canvas.text(12, 15, 2, WHITE, title);
-        let s = ticks() / 100;
-        let up = Text::of(format_args!("UP {:02}:{:02}", s / 60, s % 60));
+        let now = time();
+        let up = if now.utc == 0 {
+            let s = ticks() / 100;
+            Text::of(format_args!("UP {:02}:{:02}", s / 60, s % 60))
+        } else {
+            clock_text(now)
+        };
         let x = self.width.saturating_sub(12 + up.get().len() * CELL * 2);
         self.canvas.text(x, 15, 2, GREY, up.get());
     }
@@ -140,6 +177,8 @@ pub trait Screen {
     fn drag(&mut self, _ui: &mut Ui, _phase: Phase, _x: usize, _y: usize) {}
     /// HOME was pressed: the program is about to end.
     fn close(&mut self) {}
+    /// Called once a second, for screens that show something that changes by itself.
+    fn tick(&mut self, _ui: &mut Ui) {}
 }
 
 fn redraw(ui: &mut Ui, screen: &mut impl Screen) {
@@ -158,13 +197,19 @@ fn redraw(ui: &mut Ui, screen: &mut impl Screen) {
 pub fn run(ui: &mut Ui, screen: &mut impl Screen, is_home: bool) {
     redraw(ui, screen);
     let mut held: Option<Rect> = None;
+    // Since when HOME has been held down.
+    let mut home_since: Option<usize> = None;
     let mut second = ticks() / 100;
     loop {
         while let Some(Touch { phase, x, y }) = next_touch(ui.display) {
             let (x, y) = (x as usize, y as usize);
+            if phase == Phase::Up {
+                home_since = None;
+            }
             match phase {
                 Phase::Down => {
                     let home = ui.home_button();
+                    home_since = home.contains(x, y).then(ticks);
                     held = if home.contains(x, y) {
                         Some(home)
                     } else {
@@ -179,6 +224,9 @@ pub fn run(ui: &mut Ui, screen: &mut impl Screen, is_home: bool) {
                     }
                 }
                 Phase::Move => {
+                    if !ui.home_button().contains(x, y) {
+                        home_since = None;
+                    }
                     if held.is_none() {
                         screen.drag(ui, phase, x, y);
                     }
@@ -201,6 +249,10 @@ pub fn run(ui: &mut Ui, screen: &mut impl Screen, is_home: bool) {
                 },
             }
         }
+        if !is_home && home_since.is_some_and(|since| ticks() - since >= HOLD_HOME) {
+            screen.close();
+            return;
+        }
         if ticks() / 100 != second {
             second = ticks() / 100;
             ui.status(screen.title());
@@ -210,6 +262,9 @@ pub fn run(ui: &mut Ui, screen: &mut impl Screen, is_home: bool) {
                 w: ui.width,
                 h: TOP,
             });
+            if held.is_none() {
+                screen.tick(ui);
+            }
         }
         sleep(2);
     }
