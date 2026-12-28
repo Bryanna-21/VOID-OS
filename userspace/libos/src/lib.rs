@@ -10,8 +10,11 @@ pub mod gfx;
 pub mod touch;
 
 pub mod calc;
+#[path = "../../../kernel/src/calendar.rs"]
+pub mod calendar;
 pub mod edit;
 pub mod io;
+pub mod settings;
 pub mod syscall;
 pub mod ui;
 

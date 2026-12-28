@@ -1,20 +1,69 @@
-//! The on-screen keyboard and the text it edits. Pure code, shared by the Notes app and
-//! the host tests.
+//! The on-screen keyboard, the text it edits and how dragged text scrolls. Pure code,
+//! shared by the apps and the host tests.
 use crate::gfx::Rect;
 
-pub const ROWS: [&[u8; 10]; 4] = [b"1234567890", b"QWERTYUIOP", b"ASDFGHJKL-", b"ZXCVBNM,.?"];
+const ROWS: [&[u8; 10]; 4] = [b"1234567890", b"qwertyuiop", b"asdfghjkl-", b"zxcvbnm,.?"];
+/// What the top row and the punctuation give with SHIFT.
+const SHIFTED_DIGITS: &[u8; 10] = b"!\"#%'()+=/";
 pub const SPACE: u8 = b' ';
 pub const ENTER: u8 = b'\n';
 pub const DELETE: u8 = 8;
-/// Forty character keys, then SPACE, ENTER and DEL.
-pub const KEYS: usize = 43;
+pub const SHIFT: u8 = 14;
+/// Forty character keys, then SHIFT, SPACE, ENTER and DEL.
+pub const KEYS: usize = 44;
+
+/// SHIFT goes off, for one character, locked, and off again.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Shift {
+    #[default]
+    Off,
+    Once,
+    Locked,
+}
+
+impl Shift {
+    /// Take the key that was tapped; returns what it types, if anything.
+    pub fn tap(&mut self, key: u8) -> Option<u8> {
+        if key == SHIFT {
+            *self = match self {
+                Shift::Off => Shift::Once,
+                Shift::Once => Shift::Locked,
+                Shift::Locked => Shift::Off,
+            };
+            return None;
+        }
+        // Spaces, new lines and corrections do not use up a single SHIFT.
+        if *self == Shift::Once && !matches!(key, SPACE | ENTER | DELETE) {
+            *self = Shift::Off;
+        }
+        Some(key)
+    }
+}
+
+fn shifted(c: u8) -> u8 {
+    match c {
+        b'1' => SHIFTED_DIGITS[0],
+        b'2'..=b'9' => SHIFTED_DIGITS[usize::from(c - b'1')],
+        b'0' => SHIFTED_DIGITS[9],
+        b'-' => b'_',
+        b',' => b';',
+        b'.' => b':',
+        b'?' => b'*',
+        _ => c.to_ascii_uppercase(),
+    }
+}
 
 /// What key `i` types and where it sits inside `area`.
-pub fn key(area: Rect, i: usize) -> (u8, Rect) {
+pub fn key(area: Rect, i: usize, shift: Shift) -> (u8, Rect) {
     let (code, column, row, span) = match i {
-        0..40 => (ROWS[i / 10][i % 10], i % 10, i / 10, 1),
-        40 => (SPACE, 0, 4, 5),
-        41 => (ENTER, 5, 4, 3),
+        0..40 => {
+            let c = ROWS[i / 10][i % 10];
+            let c = if shift == Shift::Off { c } else { shifted(c) };
+            (c, i % 10, i / 10, 1)
+        }
+        40 => (SHIFT, 0, 4, 2),
+        41 => (SPACE, 2, 4, 4),
+        42 => (ENTER, 6, 4, 2),
         _ => (DELETE, 8, 4, 2),
     };
     let (w, h) = (area.w / 10, area.h / 5);
@@ -27,7 +76,23 @@ pub fn key(area: Rect, i: usize) -> (u8, Rect) {
     (code, rect)
 }
 
-pub const NOTE_MAX: usize = 1000;
+/// The first line shown after dragging a list: it was `first` when the finger came down
+/// at `from`, and the finger is now at `to`. The content follows the finger.
+pub fn scrolled(
+    first: usize,
+    from: usize,
+    to: usize,
+    line: usize,
+    total: usize,
+    visible: usize,
+) -> usize {
+    let moved = (from as isize - to as isize) / line.max(1) as isize;
+    first
+        .saturating_add_signed(moved)
+        .min(total.saturating_sub(visible))
+}
+
+pub const NOTE_MAX: usize = 2000;
 
 pub struct Note {
     buf: [u8; NOTE_MAX],
@@ -82,6 +147,7 @@ impl Note {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::gfx::glyph;
 
     #[test]
     fn keyboard_keys_are_distinct_and_stay_inside_their_area() {
@@ -91,18 +157,54 @@ mod tests {
             w: 480,
             h: 307,
         };
-        let keys: Vec<(u8, Rect)> = (0..KEYS).map(|i| key(area, i)).collect();
-        for (i, (code, r)) in keys.iter().enumerate() {
-            assert!(r.x >= area.x && r.x + r.w <= area.x + area.w, "key {i}");
-            assert!(r.y >= area.y && r.y + r.h <= area.y + area.h, "key {i}");
-            for (other, o) in &keys[i + 1..] {
-                assert!(r.intersect(*o).is_none(), "{code} overlaps {other}");
-                assert_ne!(code, other);
+        let mut typed = Vec::new();
+        for shift in [Shift::Off, Shift::Once, Shift::Locked] {
+            let keys: Vec<(u8, Rect)> = (0..KEYS).map(|i| key(area, i, shift)).collect();
+            for (i, (code, r)) in keys.iter().enumerate() {
+                assert!(r.x >= area.x && r.x + r.w <= area.x + area.w, "key {i}");
+                assert!(r.y >= area.y && r.y + r.h <= area.y + area.h, "key {i}");
+                for (other, o) in &keys[i + 1..] {
+                    assert!(r.intersect(*o).is_none(), "{code} overlaps {other}");
+                    assert_ne!(code, other);
+                }
             }
+            typed.extend(keys.iter().map(|k| k.0));
         }
-        for c in (b'A'..=b'Z').chain(b'0'..=b'9').chain(*b" \n-,.?") {
-            assert!(keys.iter().any(|k| k.0 == c), "no key for {c}");
+        for c in (b'A'..=b'Z')
+            .chain(b'a'..=b'z')
+            .chain(b'0'..=b'9')
+            .chain(*b" \n-,.?!\"#%'()+=/_;:*")
+        {
+            assert!(typed.contains(&c), "no key for {}", c as char);
         }
+        // Every character that can be typed has a shape of its own.
+        for c in typed.iter().filter(|c| c.is_ascii_graphic()) {
+            assert_ne!(glyph(*c), glyph(0), "no shape for {}", *c as char);
+        }
+    }
+
+    #[test]
+    fn shift_is_used_once_or_locked() {
+        let mut s = Shift::Off;
+        assert_eq!(s.tap(SHIFT), None);
+        assert_eq!(s.tap(SPACE), Some(SPACE));
+        assert_eq!((s.tap(b'A'), s), (Some(b'A'), Shift::Off));
+        s.tap(SHIFT);
+        s.tap(SHIFT);
+        assert_eq!((s.tap(b'B'), s), (Some(b'B'), Shift::Locked));
+        s.tap(SHIFT);
+        assert_eq!(s, Shift::Off);
+    }
+
+    #[test]
+    fn scrolling_follows_the_finger_and_stops_at_the_ends() {
+        // 40 lines, 10 visible, 30 pixels each.
+        assert_eq!(scrolled(0, 500, 200, 30, 40, 10), 10);
+        assert_eq!(scrolled(10, 200, 500, 30, 40, 10), 0);
+        assert_eq!(scrolled(10, 200, 9000, 30, 40, 10), 0);
+        assert_eq!(scrolled(10, 9000, 0, 30, 40, 10), 30);
+        assert_eq!(scrolled(10, 100, 120, 30, 40, 10), 10);
+        assert_eq!(scrolled(0, 500, 0, 30, 5, 10), 0);
     }
 
     #[test]

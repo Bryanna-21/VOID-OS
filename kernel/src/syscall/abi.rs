@@ -9,7 +9,7 @@ pub const SYS_TICKS: usize = 4; // -> ticks since boot (low bits)
 pub const SYS_WRITE: usize = 5; // ptr, len(1..=MAX_IO) -> len        (console)
 pub const SYS_CONSOLE_READ: usize = 6; // ptr, len -> bytes read, may be 0
 pub const SYS_SPAWN: usize = 7; // fs, name, namelen, (give_handle | arg << 16) -> pid
-pub const SYS_WAIT: usize = 8; // pid -> exit status (see STATUS_*)
+pub const SYS_WAIT: usize = 8; // pid, flags (WAIT_NOW) -> exit status (see STATUS_*)
 pub const SYS_MAP: usize = 9; // pages -> address of new zeroed memory
 pub const SYS_EP_CREATE: usize = 10; // -> handle with all rights
 pub const SYS_SEND: usize = 11; // handle, ptr(MSG_BYTES), handle_to_transfer|NO_HANDLE, rights
@@ -27,6 +27,21 @@ pub const SYS_SCREEN: usize = 21; // display -> width << 16 | height
 /// `0x00RRGGBB` words; only the rectangle is copied and shown. Needs RIGHT_WRITE.
 pub const SYS_BLIT: usize = 22;
 pub const SYS_TOUCH: usize = 23; // display -> packed touch, 0 if none. Needs RIGHT_READ
+/// display, x << 16 | y, w << 16 | h -> ticks for which a finger that came down inside the
+/// rectangle has stayed inside it, else 0. Touches stay queued. Needs RIGHT_CONTROL.
+pub const SYS_HELD: usize = 24;
+/// pid. Stops a child and everything it started; `wait` then reports STATUS_KILLED.
+pub const SYS_KILL: usize = 25;
+/// ptr(3 x u32): seconds since 1970 in UTC (0 if the machine has no clock), the time
+/// zone in minutes east of UTC (an `i32`), and the hour style, 12 or 24.
+pub const SYS_TIME: usize = 26;
+/// display, zone, style: how every program shows the time. Needs RIGHT_CONTROL.
+pub const SYS_SET_CLOCK: usize = 27;
+/// The furthest time zones from UTC, in minutes.
+pub const ZONE_MIN: i32 = -12 * 60;
+pub const ZONE_MAX: i32 = 14 * 60;
+/// SYS_WAIT flag: answer E_AGAIN at once if the child is still running.
+pub const WAIT_NOW: usize = 1;
 
 pub const E_INVAL: isize = -1; // bad argument or unknown call
 pub const E_FAULT: isize = -2; // bad user pointer
@@ -43,6 +58,7 @@ pub const E_IO: isize = -11;
 pub const RIGHT_READ: u32 = 1; // receive / read
 pub const RIGHT_WRITE: u32 = 2; // send / write / remove
 pub const RIGHT_GRANT: u32 = 4; // may be passed to another process
+pub const RIGHT_CONTROL: u32 = 8; // display: close gesture, clock style
 pub const NO_HANDLE: usize = 0xffff;
 /// Every program started with the filesystem (init, or a child given it) holds it here.
 pub const BOOT_HANDLE: usize = 0;
@@ -59,6 +75,8 @@ pub const NAME_MAX: usize = 56;
 
 /// Exit status: `STATUS_FAULT | kind` if the process was killed, else its exit code.
 pub const STATUS_FAULT: usize = 1 << 24;
+/// Exit status of a process stopped with SYS_KILL.
+pub const STATUS_KILLED: usize = 1 << 25;
 
 pub const INFO_PID: usize = 0;
 pub const INFO_CPU: usize = 1;

@@ -94,6 +94,17 @@ process gets at most one handle from `spawn`; more are sent to it as messages (`
 the same file. `syscall/table.rs` maps each number to a function in `handlers.rs`. Handlers
 return `KernelError` (`error.rs`), which becomes a negative number at the boundary.
 
+`WAIT` can return at once while the child is still running, `KILL` stops a child and all it
+started, and `HELD` tells the launcher how long a finger has rested on HOME. A killed
+program is marked and ends on its way out of the kernel, never from outside.
+
+## Time
+
+The kernel reads UTC from the PL031 named in the device tree. `TIME` returns it with the
+time zone and clock style; `SET_CLOCK` changes those two and needs the launcher's right on
+the display. Ticks still measure how long things take, never the date. The launcher keeps
+the choices in `home/settings` and applies them at start and after each app.
+
 ## Errors and crashes
 
 A faulting program is stopped and the rest carries on. Kernel code returns errors instead
@@ -116,12 +127,14 @@ yet.
 - A path is at most 56 bytes, including `mnt/diskN/`. Longer files exist but cannot be named.
 - ext4 and journals that need replay are refused. ext2 files written here stop at 2 GiB.
 - Extended (logical) MBR partitions and symbolic links are not followed.
-- No clock yet: changed files are dated 1 January 2026.
+- The time comes from a PL031 clock and cannot be set by hand. Without one, changed files
+  are dated 1 January 2026.
 - Listing a volume with thousands of files is slow.
 - No filesystem here has a journal. Power loss while writing can leave a volume needing
   `fsck`.
 - At most 4096 different files can be opened between boots unless some are removed.
-- A frozen app cannot be closed; there is no call to stop another process.
+- A frozen launcher cannot be closed; only its parent may stop a program, and `init` only
+  waits for it.
 - The shell reads the serial port by polling.
 - The heap is our own; the project uses no third-party crates.
 - No x86_64 build.

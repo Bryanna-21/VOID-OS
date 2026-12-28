@@ -20,6 +20,8 @@ pub struct Process {
     pub pages: usize,
     /// Next address handed out by SYS_MAP.
     pub next: u64,
+    /// Set by `kill`: the process ends before it runs again.
+    pub doomed: bool,
 }
 
 impl Process {
@@ -32,6 +34,7 @@ impl Process {
             caps: Table::new(),
             pages: 0,
             next: arch::USER_HEAP,
+            doomed: false,
         })
     }
 }
@@ -147,6 +150,53 @@ pub fn exit(status: usize) {
     }
     scheduler().exit_current(arch::cpu());
     scheduler().wake_blocked();
+}
+
+/// Mark `pid`, a child of `caller`, and everything it started, to be ended. Returns false
+/// if there is no such child running.
+///
+/// A thread is never torn down from outside: it may be running on another CPU. Instead
+/// the trap handler ends it before it next returns to user space, which for a running
+/// thread is at most one timer tick away.
+pub fn kill(pid: usize, caller: usize) -> bool {
+    let id = pid & 0xff;
+    let child = id < MAX_THREADS
+        && slot(id)
+            .as_ref()
+            .is_some_and(|p| p.pid == pid && p.parent == caller && caller != 0);
+    if !child {
+        return false;
+    }
+    doom(id);
+    // Each pass finds the children of those already marked.
+    let mut again = true;
+    while again {
+        again = false;
+        for other in 0..MAX_THREADS {
+            let Some((parent, false)) = slot(other).as_ref().map(|p| (p.parent, p.doomed)) else {
+                continue;
+            };
+            let parent_doomed = slot(parent & 0xff)
+                .as_ref()
+                .is_some_and(|p| p.pid == parent && p.doomed);
+            if parent_doomed {
+                doom(other);
+                again = true;
+            }
+        }
+    }
+    true
+}
+
+fn doom(id: usize) {
+    if let Some(p) = slot(id) {
+        p.doomed = true;
+    }
+    // A sleeping or waiting thread has to run to meet its end.
+    let t = &mut scheduler().threads[id];
+    if matches!(t.state, State::Sleeping(_) | State::Blocked) {
+        t.state = State::Ready;
+    }
 }
 
 pub enum Wait {

@@ -5,6 +5,8 @@
 extern crate alloc;
 
 pub mod cache;
+#[path = "../../kernel/src/calendar.rs"]
+pub mod calendar;
 pub mod ext2;
 pub mod fat32;
 pub mod nebfs;
@@ -14,7 +16,21 @@ pub mod vfs;
 pub use tree::{Directories, Entry};
 pub use vfs::{File, FileSystem, NAME_MAX, Vfs};
 
+use core::sync::atomic::{AtomicU32, Ordering::Relaxed};
 use nebula_drivers::storage::BlockError;
+
+/// The date given to changed files until the clock is set: 1 January 2026.
+const NO_CLOCK: u32 = 1_767_225_600;
+static NOW: AtomicU32 = AtomicU32::new(NO_CLOCK);
+
+/// Tell the filesystems the time, in seconds since 1970. 0 means there is no clock.
+pub fn set_now(secs: u32) {
+    NOW.store(if secs == 0 { NO_CLOCK } else { secs }, Relaxed);
+}
+
+pub(crate) fn now() -> u32 {
+    NOW.load(Relaxed)
+}
 
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
 pub enum FsError {

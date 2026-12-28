@@ -17,8 +17,15 @@ const ATTR_LONG: u8 = 0x0f;
 const DELETED: u8 = 0xe5;
 /// Bytes of the file name in a long-name record.
 const LONG_AT: [usize; 13] = [1, 3, 5, 7, 9, 14, 16, 18, 20, 22, 24, 28, 30];
-/// 1 January 2026; the system has no clock yet.
-const DATE: u16 = (46 << 9) | (1 << 5) | 1;
+/// Now as FAT stores it: the date, then the time to the nearest two seconds.
+fn stamp() -> (u16, u16) {
+    let t = crate::calendar::date_time(u64::from(crate::now()));
+    let year = t.year.clamp(1980, 2107) - 1980;
+    (
+        ((year << 9) | (t.month << 5) | t.day) as u16,
+        ((t.hour << 11) | (t.minute << 5) | (t.second / 2)) as u16,
+    )
+}
 const ROOT: u64 = 0;
 
 /// Where a directory record is: sector number and position in it.
@@ -588,8 +595,12 @@ impl<D: BlockDevice> Directories for Fat32<D> {
         let mut record = [0u8; RECORD];
         record[..11].copy_from_slice(&short);
         record[11] = if directory { ATTR_DIR } else { ATTR_ARCHIVE };
+        let (date, clock) = stamp();
         for o in [16, 18, 24] {
-            put16(&mut record, o, DATE);
+            put16(&mut record, o, date);
+        }
+        for o in [14, 22] {
+            put16(&mut record, o, clock);
         }
         set_cluster(&mut record, cluster);
 
@@ -695,6 +706,10 @@ impl<D: BlockDevice> Directories for Fat32<D> {
         if had == 0 {
             set_cluster(&mut r, chain[0]);
         }
+        // Written back with the new size below.
+        let (date, clock) = stamp();
+        put16(&mut r, 22, clock);
+        put16(&mut r, 24, date);
         // There are no holes: fill any gap after the old end with zeros.
         let mut at = size;
         let mut zeros = [0u8; SECTOR];

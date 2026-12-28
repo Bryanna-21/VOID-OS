@@ -6,3 +6,4 @@ storage: RAM disk, 4078 KiB free
 cpus online: 4
 overflowing a kernel stack on purpose...
 NEBULA FATAL: KERNEL STACK OVERFLOW (guard page hit)
+the self-test did not pass

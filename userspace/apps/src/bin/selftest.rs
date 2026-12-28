@@ -158,6 +158,54 @@ fn processes(t: &mut Tally) {
     );
 }
 
+fn clock(t: &mut Tally) {
+    let now = time();
+    t.check("the clock gives a time after 2025", now.utc > 1_767_000_000);
+    t.check(
+        "only the display's holder sets the clock style",
+        set_clock(BOOT_HANDLE, 0, 24) == E_PERM
+            && call(SYS_TIME, [0x4008_0000, 0, 0, 0, 0]) == E_FAULT,
+    );
+}
+
+fn killing(t: &mut Tally) {
+    let killed = STATUS_KILLED as isize;
+    let free = info(INFO_FREE_PAGES);
+    let start = |mode| spawn(FS, "sys/probe", NO_HANDLE, 0, mode);
+    let busy = start(12) as usize;
+    let asleep = start(13) as usize;
+    sleep(10);
+    t.check(
+        "a running child is reported as running",
+        try_wait(busy) == E_AGAIN,
+    );
+    t.check(
+        "a busy child can be killed",
+        kill(busy) == 0 && wait(busy) == killed,
+    );
+    t.check(
+        "a sleeping child can be killed",
+        kill(asleep) == 0 && wait(asleep) == killed,
+    );
+    // Its child, the grandchild here, is given the filesystem so that it can spawn.
+    let parent = spawn(FS, "sys/probe", FS, RIGHT_READ | RIGHT_GRANT, 14) as usize;
+    sleep(10);
+    t.check(
+        "a waiting child and its own child can be killed",
+        kill(parent) == 0 && wait(parent) == killed,
+    );
+    t.check(
+        "only a running child can be killed",
+        kill(busy) == E_NOENT && kill(info(INFO_PID)) == E_NOENT && kill(1) == E_NOENT,
+    );
+    sleep(5);
+    // Kernel stacks stay mapped once made, but the slots used here had theirs already.
+    t.check(
+        "killing frees all the memory",
+        info(INFO_FREE_PAGES) == free,
+    );
+}
+
 fn ipc(t: &mut Tally) {
     let server = endpoint() as usize;
     let reply = endpoint() as usize;
@@ -203,6 +251,8 @@ fn run_tests() -> usize {
     pointers(&mut t);
     files(&mut t);
     processes(&mut t);
+    killing(&mut t);
+    clock(&mut t);
     ipc(&mut t);
     println!("selftest: {} passed, {} failed", t.0, t.1);
     t.1

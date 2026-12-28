@@ -26,6 +26,7 @@ PASS ls shows on-ufs.txt
 PASS files are read and written on both
 PASS no panics or failures
 PASS sd.img: Linux reads the new file
+PASS the new file carries today's date
 PASS ufs.img: Linux reads the new file
 PASS the 4 GiB card is found
 PASS UFS behind a bridge is found

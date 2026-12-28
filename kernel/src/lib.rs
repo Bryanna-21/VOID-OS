@@ -5,6 +5,7 @@
 #[path = "syscall/abi.rs"]
 pub mod abi;
 pub mod bootfmt;
+pub mod calendar;
 #[path = "ipc/cap.rs"]
 pub mod cap;
 pub mod ed25519;

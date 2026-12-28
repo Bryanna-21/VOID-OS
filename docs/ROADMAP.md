@@ -1,39 +1,26 @@
-# Roadmap to 31 January 2027
+# Roadmap
 
-**Target: a complete, usable OS in the emulator.** Not a finished phone OS; see below.
+The order is the owner's. The state of every item is in [CHECKLIST.md](CHECKLIST.md).
 
-## Done
+![What is left](whats-left.svg)
 
-- Kernel for AArch64 and ARMv7-A
-- Bootloader with A/B slots and signed images
-- Screen and touch, launcher, keyboard, five apps in separate processes
-- `init` and a serial recovery shell; kernel and userspace split into their own trees
-- Automated tests and release workflows
-- Filesystems in their own crate: NebFS, FAT32 and ext2, with GPT and MBR partitions
-- A drivers crate; PCIe, SD and UFS storage work in the emulator
-- `cargo xtask`: one tool to build, check, run and package
+| Phase | Work |
+|---|---|
+| 1. Core | Processes, services, settings, clock, file operations, basic power |
+| 2. Applications | Packages, install and remove, permissions, SDK |
+| 3. Networking | virtio-net, IPv4, DHCP, DNS, TCP, UDP, sockets, HTTP, TLS |
+| 4. Security and reliability | Enforced secure boot, sign-in, data protection, recovery |
+| 5. Experience | Desktop, essential apps, accessibility |
+| 6. Release | Installer, updates, reproducible releases |
+| 7. Hardware | One ARM64 board |
+| 8. Commercial | Security review, documentation, demonstration, company |
 
-## Plan
+This is many months of work. It is delivered in batches, each tested before the next.
 
-The dates are targets, not promises. A week that slips pushes out the last items.
+## Next batches
 
-| By | Work | Done when |
-|---|---|---|
-| 3 Jan | Stop a frozen app; lower case, shift and scrolling | A deliberately hung app can be closed |
-| 10 Jan | Settings, several notes, file rename and delete, date and time | Each survives a reboot |
-| 17 Jan | Install apps from disk as packages, with stated permissions | An app is added without rebuilding the OS |
-| 24 Jan | Networking on virtio-net: addresses, name lookup, TCP | An app fetches a page over plain HTTP |
-| 31 Jan | Lock screen with PIN, fixes, tagged release | All tests pass on a release image |
+1. Files: rename, move, copy, directories; several notes.
+2. Services and a process monitor; more settings.
+3. Packages: install an app without rebuilding the OS.
 
-Networking is the largest and riskiest item. HTTPS is not included.
-
-## Not by 31 January
-
-- Running on a real phone. Each model needs drivers for its own chip, screen, touch panel
-  and storage, and a bootloader that can be unlocked.
-- Calls, SMS and mobile data. They depend on the maker's closed modem firmware and interfaces.
-- Wi-Fi, Bluetooth, camera, audio, GPU acceleration, battery and power management.
-- A browser, or running Android apps.
-
-After January, the sensible first hardware step is one board or phone with public
-documentation, starting with serial output, then the screen.
+A QEMU-only release is an experimental emulator system, not a phone OS.

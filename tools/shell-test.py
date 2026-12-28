@@ -123,7 +123,7 @@ def shell(c):
     run("run nothing", "nothing: not found")
     run("run sys/shell", "shell: no filesystem", "sys/shell: ended with 2")
     check("run starts programs without permissions", True)
-    run("test", "selftest: 37 passed, 0 failed", "sys/selftest: ended with 0")
+    run("test", "selftest: 45 passed, 0 failed", "sys/selftest: ended with 0")
     check("the user-space self-test passes from the shell", True)
     bad = [w for w in ("PANIC", "FATAL", "[FAIL]") if w in c.log]
     check("no panics or failures", not bad, str(bad))

@@ -16,8 +16,6 @@ const INDEX_FL: u32 = 0x1000;
 const S_IFMT: u16 = 0xf000;
 const S_IFREG: u16 = 0x8000;
 const S_IFDIR: u16 = 0x4000;
-/// Time written into changed inodes; the system has no clock yet (1 January 2026).
-const NOW: u32 = 1_767_225_600;
 
 /// Whether the two sectors at byte 1024 are an ext2 superblock.
 pub fn is_ext2(superblock: &[u8; SECTOR]) -> bool {
@@ -71,8 +69,8 @@ impl Inode {
         put32(&mut self.raw, 40 + i * 4, v);
     }
     fn touch(&mut self) {
-        put32(&mut self.raw, 12, NOW);
-        put32(&mut self.raw, 16, NOW);
+        put32(&mut self.raw, 12, crate::now());
+        put32(&mut self.raw, 16, crate::now());
     }
 }
 
@@ -689,7 +687,7 @@ impl<D: BlockDevice> Directories for Ext2<D> {
             },
         );
         for o in [8, 12, 16] {
-            put32(&mut inode.raw, o, NOW);
+            put32(&mut inode.raw, o, crate::now());
         }
         inode.set_links(if directory { 2 } else { 1 });
         // The whole on-disk inode, which may be larger than what is used here.
@@ -713,7 +711,7 @@ impl<D: BlockDevice> Directories for Ext2<D> {
         if let Err(e) = result {
             self.free_data(&mut inode)?;
             inode.set_links(0);
-            put32(&mut inode.raw, 20, NOW);
+            put32(&mut inode.raw, 20, crate::now());
             self.set_inode(n, &inode)?;
             self.give(Map::Inodes, n, directory)?;
             return Err(e);
@@ -745,7 +743,7 @@ impl<D: BlockDevice> Directories for Ext2<D> {
         self.free_data(&mut inode)?;
         self.free_attributes(&mut inode)?;
         inode.set_links(0);
-        put32(&mut inode.raw, 20, NOW); // deletion time
+        put32(&mut inode.raw, 20, crate::now()); // deletion time
         self.set_inode(n, &inode)?;
         self.give(Map::Inodes, n, entry.directory)?;
         if entry.directory {

@@ -46,6 +46,84 @@ impl Touch {
     }
 }
 
+/// Touches waiting to be read.
+const PENDING: usize = 64;
+
+/// Touches between the device and whoever reads them, and how long the finger has been
+/// down, which can be asked without taking any touch away.
+pub struct Queue {
+    ring: [Touch; PENDING],
+    first: usize,
+    len: usize,
+    /// Where and when the finger came down, and where it is now.
+    finger: Option<(u16, u16, u64, u16, u16)>,
+}
+
+impl Default for Queue {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Queue {
+    pub const fn new() -> Self {
+        Queue {
+            ring: [Touch {
+                phase: Phase::Up,
+                x: 0,
+                y: 0,
+            }; PENDING],
+            first: 0,
+            len: 0,
+            finger: None,
+        }
+    }
+
+    /// Add a touch that arrived at time `now`. When nobody is reading, movement is
+    /// dropped first, then the oldest touch.
+    pub fn push(&mut self, t: Touch, now: u64) {
+        match (t.phase, self.finger) {
+            (Phase::Down, _) => self.finger = Some((t.x, t.y, now, t.x, t.y)),
+            (Phase::Move, Some((x, y, at, ..))) => self.finger = Some((x, y, at, t.x, t.y)),
+            (Phase::Up, _) => self.finger = None,
+            (Phase::Move, None) => {}
+        }
+        if self.len == PENDING {
+            if t.phase == Phase::Move {
+                return;
+            }
+            self.pop();
+        }
+        self.ring[(self.first + self.len) % PENDING] = t;
+        self.len += 1;
+    }
+
+    pub fn pop(&mut self) -> Option<Touch> {
+        if self.len == 0 {
+            return None;
+        }
+        let t = self.ring[self.first];
+        self.first = (self.first + 1) % PENDING;
+        self.len -= 1;
+        Some(t)
+    }
+
+    /// For how long a finger that came down inside the rectangle `(x, y, w, h)` has been
+    /// down, if it is still inside it.
+    pub fn held(&self, (x, y, w, h): (u32, u32, u32, u32), now: u64) -> u64 {
+        let inside = |px: u16, py: u16| {
+            let (px, py) = (u32::from(px), u32::from(py));
+            px >= x && px - x < w && py >= y && py - y < h
+        };
+        match self.finger {
+            Some((x0, y0, at, x1, y1)) if inside(x0, y0) && inside(x1, y1) => {
+                now.saturating_sub(at)
+            }
+            _ => 0,
+        }
+    }
+}
+
 /// Collects events until the device says a report is complete.
 pub struct Tracker {
     width: u32,

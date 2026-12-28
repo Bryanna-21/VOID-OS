@@ -7,6 +7,7 @@ import argparse
 import collections
 import json
 import os
+import re
 import socket
 import struct
 import subprocess
@@ -21,22 +22,23 @@ PATIENCE = 90  # seconds; shared CI machines are slow
 BACKGROUND = (0x10, 0x16, 0x26)
 ACCENT = (0x7C, 0x5C, 0xFF)
 ICONS = [(0x2F, 0x80, 0xED), (0x27, 0xAE, 0x60), (0xF2, 0x99, 0x4A), (0xEB, 0x57, 0x57),
-         (0x9B, 0x51, 0xE0)]
+         (0x9B, 0x51, 0xE0),
+         (0x14, 0x9E, 0x9E), (0x60, 0x6A, 0x80)]
 BANNER = (0x80, 0x20, 0x30)
 WHITE = (0xF0, 0xF4, 0xFF)
 
 # The same geometry as the programs in userspace/.
 TOP, BOTTOM = 44, 72
 BODY = H - TOP - BOTTOM
-ABOUT, FILES, CALC, PAINT, NOTES = range(5)
-NAMES = ["ABOUT", "FILES", "CALC", "PAINT", "NOTES"]
+ABOUT, FILES, CALC, PAINT, NOTES, CLOCK, SETTINGS = range(7)
+NAMES = ["ABOUT", "FILES", "CALC", "PAINT", "NOTES", "CLOCK", "SETTINGS"]
 
 
 def icon(i):
-    side = min(W * 3 // 10, BODY // 4)
-    gap = (W - 2 * side) // 3
+    side = min(W // 4, BODY // 4)
+    gap = (W - 3 * side) // 4
     down = min(gap, (BODY - 3 * side) // 4)
-    return (gap + (i % 2) * (side + gap), TOP + down + (i // 2) * (side + down), side, side)
+    return (gap + (i % 3) * (side + gap), TOP + down + (i // 3) * (side + down), side, side)
 
 
 def calc_key(label):
@@ -47,22 +49,60 @@ def calc_key(label):
     return (gap + (i % 4) * (w + gap), TOP + 130 + (i // 4) * (h + gap), w, h)
 
 
+KEYS_H = BODY * 9 // 20
+KEYS_Y = TOP + BODY - KEYS_H
+ROWS = ["1234567890", "qwertyuiop", "asdfghjkl-", "zxcvbnm,.?"]
+SHIFTED = dict(zip("!\"#%'()+=/_;:*", "1234567890-,.?"))
+SHIFT = "shift"
+# Lines of a note shown above the keyboard, and files on one screen of FILES.
+NOTE_ROWS = (KEYS_Y - TOP - 50) // 24
+FILE_ROWS = (BODY - 70) // 30
+
+
 def note_key(label):
-    area_h = BODY * 9 // 20
-    area_y = TOP + BODY - area_h
-    special = {" ": (0, 4, 5), "\n": (5, 4, 3), "\b": (8, 4, 2)}
+    """Where a key of the keyboard is, named by what it types without SHIFT."""
+    special = {SHIFT: (0, 4, 2), " ": (2, 4, 4), "\n": (6, 4, 2), "\b": (8, 4, 2)}
     if label in special:
         column, row, span = special[label]
     else:
-        rows = ["1234567890", "QWERTYUIOP", "ASDFGHJKL-", "ZXCVBNM,.?"]
-        row = next(r for r in range(4) if label in rows[r])
-        column, span = rows[row].index(label), 1
-    w, h = W // 10, area_h // 5
-    return (column * w + 2, area_y + row * h + 2, span * w - 4, h - 4)
+        row = next(r for r in range(4) if label in ROWS[r])
+        column, span = ROWS[row].index(label), 1
+    w, h = W // 10, KEYS_H // 5
+    return (column * w + 2, KEYS_Y + row * h + 2, span * w - 4, h - 4)
+
+
+def type_text(m, text):
+    """Type `text`, tapping SHIFT before a capital or a shifted sign."""
+    for c in text:
+        if c.isupper() or c in SHIFTED:
+            m.tap(note_key(SHIFT))
+            c = SHIFTED.get(c, c.lower())
+        m.tap(note_key(c))
+
+
+def font():
+    """The glyphs the system draws with, read from their source."""
+    with open("kernel/src/gfx.rs") as f:
+        found = re.findall(r"b'(\\?.)' => \[([0-9a-fx, ]+)\]", f.read())
+    return {c[-1]: [int(v, 0) for v in rows.split(",")] for c, rows in found if rows.count(",") == 6}
+
+
+def reads(shot, row, text):
+    """True if line `row` of the open note shows exactly these characters."""
+    glyphs = font()
+    for i, c in enumerate(text):
+        for y in range(7):
+            for x in range(5):
+                lit = c != " " and bool(glyphs[c][y] & (0x10 >> x))
+                seen = pixel(shot, 20 + i * 12 + x * 2, TOP + 16 + row * 24 + y * 2)
+                if (seen == WHITE) != lit:
+                    return False
+    return True
 
 
 HOME = (W // 4, H - BOTTOM + 12, W // 2, BOTTOM - 24)
 CRASH = (20, TOP + BODY - 70, W - 40, 52)
+FREEZE = (20, CRASH[1] - 64, W - 40, 52)
 CLEAR = (W - 110, TOP + 10, 100, 44)
 
 
@@ -246,7 +286,7 @@ def apps(t):
     m.wait_line("launcher: ready")
     t.check("the kernel found the screen and touch input"
             if f"display: {W}x{H}, touch" in m.serial() else "home screen started")
-    t.check("home screen shows five apps", m.until("no home screen", home_shown), "home.png")
+    t.check("home screen shows seven apps", m.until("no home screen", home_shown), "home.png")
 
     first_about = t.open(ABOUT)
     t.check("ABOUT runs as its own process", first_about, "about.png")
@@ -293,14 +333,21 @@ def apps(t):
 
     t.open(NOTES)
     m.wait_line("notes: loaded 0 characters")
-    for k in "HELLO\nWORLDS\b":
+    type_text(m, "Hello, World!\n")
+    # SHIFT twice locks capitals until it is tapped again.
+    m.tap(note_key(SHIFT))
+    m.tap(note_key(SHIFT))
+    for k in "oks":
         m.tap(note_key(k))
-    typed = m.screen()
+    m.tap(note_key(SHIFT))
+    m.tap(note_key("\b"))
+    typed = m.until("the note does not show what was typed",
+                    lambda s: reads(s, 0, "Hello, World!") and reads(s, 1, "OK "))
     t.leave(NOTES)
-    m.wait_line("notes: saved 11 characters")
-    t.check("typing on the keyboard, DEL and ENTER work", typed, "notes.png")
+    m.wait_line("notes: saved 16 characters")
+    t.check("capitals, small letters, signs, DEL and ENTER work", typed, "notes.png")
     t.open(NOTES)
-    m.wait_line("notes: loaded 11 characters")
+    m.wait_line("notes: loaded 16 characters")
     time.sleep(0.5)
     again = m.screen()
     # The same text, above the line that says EDITED or SAVED.
@@ -308,7 +355,33 @@ def apps(t):
     if count(again, text, WHITE) != count(typed, text, WHITE):
         raise Failure("the reopened note does not show what was typed")
     t.check("the note is still there when the app is opened again")
-    t.leave(NOTES)
+
+    # More lines than fit: the end is followed, and dragging shows the start again.
+    for _ in range(NOTE_ROWS):
+        m.tap(note_key("\n"))
+    type_text(m, "end")
+    m.until("the screen did not follow the typing", lambda s: reads(s, NOTE_ROWS - 1, "end")
+            and not reads(s, 0, "Hello"))
+    m.point(240, TOP + 30, True)
+    m.point(240, KEYS_Y - 20)
+    m.point(240, KEYS_Y - 20, False)
+    shot = m.until("dragging down did not show the start",
+                   lambda s: reads(s, 0, "Hello, World!") and reads(s, 1, "OK "))
+    t.check("a long note scrolls when dragged", shot, "notes-scrolled.png")
+    type_text(m, "s")
+    m.until("typing did not return to the end", lambda s: reads(s, NOTE_ROWS - 1, "ends"))
+    t.check("typing returns to the end of the note")
+
+    # A working app leaves by itself while HOME is still held, and saves.
+    saved = 16 + NOTE_ROWS + 4
+    m.point(*middle(HOME), True)
+    m.wait_line(f"notes: saved {saved} characters")
+    m.wait_line("launcher: NOTES ended with 0", 2)
+    m.point(*middle(HOME), False)
+    m.until("no home screen", home_shown)
+    if "is not responding" in m.serial():
+        raise Failure("a working app was closed by force")
+    t.check("holding HOME leaves a working app and it saves")
 
     t.open(ABOUT)
     m.tap(CRASH)
@@ -324,6 +397,23 @@ def apps(t):
     t.open(CALC)
     t.leave(CALC)
     t.check("apps still start after a crash")
+
+    t.open(ABOUT)
+    m.tap(FREEZE)
+    m.wait_line("about: freezing on purpose")
+    m.tap(HOME)
+    time.sleep(4)
+    if "is not responding" in m.serial() or home_shown(m.screen()):
+        raise Failure("a short tap closed the frozen app")
+    t.check("a tap on HOME leaves a frozen app where it is")
+    m.point(*middle(HOME), True)
+    m.wait_line("launcher: ABOUT is not responding, closing it")
+    # STATUS_KILLED
+    m.wait_line(f"launcher: ABOUT ended with {1 << 25}")
+    m.point(*middle(HOME), False)
+    shot = m.until("the launcher did not say the app was closed",
+                   lambda s: home_shown(s) and count(s, BODY_RECT, BANNER) > 5000)
+    t.check("holding HOME closes a frozen app", shot, "closed.png")
 
     for _ in range(4):
         for app in (CALC, PAINT, NOTES):
@@ -354,12 +444,98 @@ def persistence(arch, work, shots):
             t.open(NOTES)
             m.wait_line(f"notes: loaded {expected} characters")
             if turn == 0:
-                for k in "VOID":
-                    m.tap(note_key(k))
+                type_text(m, "Void")
                 t.leave(NOTES)
                 m.wait_line("notes: saved 4 characters")
             else:
-                t.check("the note survives a reboot", m.screen(), "notes-after-reboot.png")
+                shot = m.until("the note was not restored", lambda s: reads(s, 0, "Void"))
+                t.check("the note survives a reboot", shot, "notes-after-reboot.png")
+            t.healthy()
+        finally:
+            m.close()
+
+
+def long_list(arch, work, shots):
+    """FILES with more files than fit, from a FAT32 disk made by the Linux tools."""
+    disk = os.path.join(work, "files.img")
+    tools = dict(os.environ, PATH=os.environ["PATH"] + ":/usr/sbin:/sbin", MTOOLS_SKIP_CHECK="1")
+    subprocess.run(["mkfs.vfat", "-F", "32", "-s", "1", "-C", disk, str(40 * 1024)],
+                   check=True, env=tools, stdout=subprocess.DEVNULL)
+    source = os.path.join(work, "one.txt")
+    with open(source, "w") as f:
+        f.write("one\n")
+    for i in range(30):
+        subprocess.run(["mcopy", "-i", disk, source, f"::/file-{i:02}.txt"], check=True, env=tools)
+    m = Machine(arch, work, disk)
+    try:
+        t = Suite(m, shots)
+        m.wait_line("launcher: ready")
+        m.until("no home screen", home_shown)
+        first = t.open(FILES)
+        # Up by ten rows, then far enough down to reach the top again.
+        m.point(240, 600, True)
+        m.point(240, 450)
+        m.point(240, 300)
+        m.point(240, 300, False)
+        m.wait_line("files: showing from 11")
+        shot = m.until("the list did not move", lambda s: body_of(s) != body_of(first))
+        t.check("a long list of files scrolls when dragged", shot, "files-scrolled.png")
+        m.point(240, 100, True)
+        m.point(240, 700)
+        m.point(240, 700, False)
+        m.wait_line("files: showing from 1\r")
+        m.until("the list is not back at the top", lambda s: body_of(s) == body_of(first))
+        t.check("and stops at the top")
+        t.leave(FILES)
+        t.healthy()
+    finally:
+        m.close()
+
+
+# Where SETTINGS and CLOCK put their buttons.
+EARLIER = (20, TOP + 90, (W - 60) // 2, 56)
+LATER = (40 + (W - 60) // 2, TOP + 90, (W - 60) // 2, 56)
+HOUR_STYLE = (20, TOP + 210, W - 40, 56)
+NEXT_MONTH = (W - 84, TOP + 168, 64, 40)
+
+
+def clock_and_settings(arch, work, shots):
+    """The date and time, and settings that change them and survive a reboot."""
+    disk = os.path.join(work, "settings.img")
+    with open(disk, "wb") as f:
+        f.truncate(16 << 20)
+    # The emulator's clock is UTC. With the default zone, UTC+3, this is already tomorrow.
+    rtc = ("-rtc", "base=2027-03-05T21:30:00")
+    for turn in range(2):
+        m = Machine(arch, work, disk, extra=rtc)
+        try:
+            t = Suite(m, shots)
+            m.wait_line("launcher: ready")
+            m.until("no home screen", home_shown)
+            t.open(CLOCK)
+            if turn == 0:
+                m.wait_line("clock: 2027-03-06 00:3")
+                t.check("CLOCK shows the date and time in Nairobi", m.screen(), "clock.png")
+                m.tap(NEXT_MONTH)
+                m.wait_line("clock: showing 2027-04")
+                t.check("the calendar moves to the next month")
+                t.leave(CLOCK)
+                t.open(SETTINGS)
+                m.tap(LATER)
+                m.tap(LATER)
+                m.tap(EARLIER)
+                m.tap(LATER)
+                m.tap(HOUR_STYLE)
+                m.wait_line("settings: saved zone=240 hours=12")
+                t.check("SETTINGS changes the time zone and clock style", m.screen(), "settings.png")
+                t.leave(SETTINGS)
+                t.open(CLOCK)
+                m.wait_line("clock: 2027-03-06 01:3")
+                t.check("the new time zone applies to other apps")
+            else:
+                m.wait_line("clock: 2027-03-06 01:3")
+                t.check("settings survive a reboot", m.screen(), "clock-after-reboot.png")
+            t.leave(CLOCK)
             t.healthy()
         finally:
             m.close()
@@ -412,6 +588,8 @@ def main():
             apps(Suite(m, a.shots))
             m.close()
             persistence(a.arch, work, a.shots)
+            long_list(a.arch, work, a.shots)
+            clock_and_settings(a.arch, work, a.shots)
             m = None
             kernel_screens(a.arch, work, a.shots)
         except Failure as e:

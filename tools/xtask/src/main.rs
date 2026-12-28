@@ -133,8 +133,9 @@ fn bare(command: &mut Command, arch: Arch, std: &str) {
 
 // ---- build ------------------------------------------------------------------------
 
-const PROGRAMS: [&str; 10] = [
+const PROGRAMS: [&str; 12] = [
     "init", "shell", "launcher", "selftest", "probe", "about", "files", "calc", "paint", "notes",
+    "clock", "settings",
 ];
 
 fn objcopy() -> Result<OsString> {
