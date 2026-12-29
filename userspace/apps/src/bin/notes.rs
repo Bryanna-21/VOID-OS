@@ -1,5 +1,5 @@
-//! One note, typed on an on-screen keyboard and saved when you leave. It is given that one
-//! file and can reach nothing else on the disk.
+//! Three notes, typed on an on-screen keyboard and saved when you leave one. It is given
+//! those three files and can reach nothing else on the disk.
 #![cfg_attr(target_os = "none", no_std, no_main)]
 use libos::edit::{self, KEYS, NOTE_MAX, Note, Shift};
 use libos::gfx::{CELL, Rect};
@@ -9,8 +9,14 @@ use libos::*;
 
 /// Stored as a little-endian length followed by the text, so a shorter note does not
 /// leave the end of a longer one behind.
+const NOTES: usize = 3;
+/// Where the text starts, below the tabs.
+const TEXT: usize = TOP + 56;
+
 struct Notes {
-    file: usize,
+    files: [usize; NOTES],
+    /// The note being shown.
+    current: usize,
     note: Note,
     changed: bool,
     failed: bool,
@@ -38,11 +44,38 @@ fn keyboard(ui: &Ui) -> Rect {
 fn page(ui: &Ui) -> (usize, usize) {
     (
         (ui.width - 40) / (CELL * 2),
-        (keyboard(ui).y - TOP - 50) / LINE,
+        (keyboard(ui).y - TEXT - 34) / LINE,
     )
 }
 
+/// The button that shows note `i`.
+fn tab(ui: &Ui, i: usize) -> Rect {
+    let w = (ui.width - 40) / NOTES;
+    Rect {
+        x: 20 + i * w + 4,
+        y: TOP + 6,
+        w: w - 8,
+        h: 36,
+    }
+}
+
 impl Notes {
+    /// Save the note being shown, then show another one.
+    fn switch(&mut self, to: usize) {
+        if self.changed {
+            self.save();
+        }
+        // A note that could not be saved stays on the screen.
+        if self.failed {
+            return;
+        }
+        self.current = to;
+        self.note = Note::default();
+        self.first = None;
+        println!("notes: showing note {}", to + 1);
+        self.load();
+    }
+
     /// The number of lines, and the first one to show.
     fn view(&self, ui: &Ui) -> (usize, usize) {
         let (columns, rows) = page(ui);
@@ -53,8 +86,8 @@ impl Notes {
 
     fn load(&mut self) {
         let mut stored = [0u8; 4 + NOTE_MAX];
-        seek(self.file, 0);
-        let got = read(self.file, &mut stored).max(0) as usize;
+        seek(self.files[self.current], 0);
+        let got = read(self.files[self.current], &mut stored).max(0) as usize;
         if got >= 4 {
             let len = u32::from_le_bytes([stored[0], stored[1], stored[2], stored[3]]);
             self.note
@@ -69,8 +102,8 @@ impl Notes {
         stored[..4].copy_from_slice(&(text.len() as u32).to_le_bytes());
         stored[4..4 + text.len()].copy_from_slice(text);
         let size = 4 + text.len();
-        seek(self.file, 0);
-        self.failed = fwrite(self.file, &stored[..size]) != size as isize;
+        seek(self.files[self.current], 0);
+        self.failed = fwrite(self.files[self.current], &stored[..size]) != size as isize;
         if !self.failed {
             self.changed = false;
             println!("notes: saved {} characters", text.len());
@@ -87,8 +120,17 @@ impl Screen for Notes {
         let keys = keyboard(ui);
         let (columns, rows) = page(ui);
         let (total, first) = self.view(ui);
+        for i in 0..NOTES {
+            let fill = if i == self.current {
+                ui::ACCENT
+            } else {
+                ui::PANEL
+            };
+            let name = Text::of(format_args!("NOTE {}", i + 1));
+            ui.button(tab(ui, i), fill, name.get(), 2);
+        }
         for (row, line) in self.note.lines(columns).skip(first).take(rows).enumerate() {
-            let y = TOP + 16 + row * LINE;
+            let y = TEXT + row * LINE;
             ui.canvas.text(20, y, 2, ui::WHITE, line);
             // The cursor follows the last character.
             if first + row + 1 == total {
@@ -128,10 +170,17 @@ impl Screen for Notes {
         let keys = keyboard(ui);
         (0..KEYS)
             .map(|i| edit::key(keys, i, self.shift).1)
+            .chain((0..NOTES).map(|i| tab(ui, i)))
             .find(|r| r.contains(x, y))
     }
 
     fn press(&mut self, ui: &mut Ui, button: Rect) {
+        if let Some(i) = (0..NOTES).find(|&i| tab(ui, i) == button) {
+            if i != self.current {
+                self.switch(i);
+            }
+            return;
+        }
         let keys = keyboard(ui);
         if let Some(k) = (0..KEYS)
             .map(|i| edit::key(keys, i, self.shift))
@@ -173,14 +222,15 @@ impl Screen for Notes {
 }
 
 fn main(count: usize) -> usize {
-    let Some([display, file]) = grants(count) else {
+    let Some([display, one, two, three]) = grants(count) else {
         return 2;
     };
     let Some(mut screen) = Ui::open(display) else {
         return 3;
     };
     let mut notes = Notes {
-        file,
+        files: [one, two, three],
+        current: 0,
         note: Note::default(),
         changed: false,
         failed: false,

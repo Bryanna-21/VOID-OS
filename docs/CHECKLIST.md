@@ -1,6 +1,6 @@
 # Master checklist
 
-The owner's roadmap ("Master execution prompt"), checked against the code on 28 December
+The owner's roadmap ("Master execution prompt"), checked against the code on 29 December
 2026. **Done** means it works in QEMU and an automated test covers it. Nothing has been run
 on physical hardware. Update this file with every batch.
 
@@ -13,7 +13,7 @@ on physical hardware. Update this file with every batch.
 | Real-time clock, time zone, 12/24-hour | Done | PL031 only. The time itself cannot be set by hand |
 | Clock and calendar app | Done | |
 | Persistent settings | Partial | Time zone and clock style only |
-| File operations | Partial | Create, read, write, delete (shell). No rename, move, copy, or making directories |
+| File operations | Partial | Create, read, write, delete, rename, move, copy; folders on FAT32 and ext2. NebFS has no empty folders, and folders cannot be renamed, moved or copied |
 | Background apps, switching | Missing | One app at a time |
 | Priorities, resource limits, process monitor | Missing | |
 | Service management, logging | Missing | `init` starts one program and restarts it |
@@ -25,6 +25,7 @@ on physical hardware. Update this file with every batch.
 |---|---|---|
 | NebFS, FAT32, ext2, GPT, MBR; virtio, SD, UFS | Done | Emulator only |
 | File dates | Done | FAT32 and ext2 |
+| System programs write-protected | Done | No program can write, rename or delete anything under `sys/` |
 | Journaling, crash recovery, repair | Missing | Power loss can need `fsck` on a PC |
 | Paths over 56 bytes, symbolic links, large directories | Missing | |
 | Removing storage while running, capacity report, encryption | Missing | |

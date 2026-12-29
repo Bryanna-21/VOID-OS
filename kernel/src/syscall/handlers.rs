@@ -73,6 +73,14 @@ fn name_arg(ptr: usize, len: usize, buf: &mut [u8; NAME_MAX]) -> Result<&[u8]> {
     Ok(&buf[..len])
 }
 
+/// A name that is about to be written, removed or created.
+fn changeable(name: &[u8]) -> Result<&[u8]> {
+    if name.starts_with(SYSTEM_DIR) {
+        return Err(KernelError::Permission);
+    }
+    Ok(name)
+}
+
 // ---- scheduling -------------------------------------------------------------------
 pub fn sys_yield(_: Args) -> Result<Out> {
     Ok(Out::Yield)
@@ -289,7 +297,10 @@ pub fn sys_open(a: Args) -> Result<Out> {
     let write = flags & (OPEN_CREATE | OPEN_WRITE | OPEN_TRUNC) != 0;
     let root = filesystem(a[0], RIGHT_READ | if write { RIGHT_WRITE } else { 0 })?;
     let mut namebuf = [0u8; NAME_MAX];
-    let name = name_arg(a[1], a[2], &mut namebuf)?;
+    let mut name = name_arg(a[1], a[2], &mut namebuf)?;
+    if write {
+        name = changeable(name)?;
+    }
     let fs = storage::fs();
     let file = if flags & OPEN_CREATE != 0 {
         fs.create(name)
@@ -355,8 +366,25 @@ pub fn sys_seek(a: Args) -> Result<Out> {
 pub fn sys_remove(a: Args) -> Result<Out> {
     filesystem(a[0], RIGHT_WRITE)?;
     let mut namebuf = [0u8; NAME_MAX];
-    let name = name_arg(a[1], a[2], &mut namebuf)?;
+    let name = changeable(name_arg(a[1], a[2], &mut namebuf)?)?;
     storage::fs().remove(name)?;
+    value(0)
+}
+
+pub fn sys_mkdir(a: Args) -> Result<Out> {
+    filesystem(a[0], RIGHT_WRITE)?;
+    let mut namebuf = [0u8; NAME_MAX];
+    let name = changeable(name_arg(a[1], a[2], &mut namebuf)?)?;
+    storage::fs().mkdir(name)?;
+    value(0)
+}
+
+pub fn sys_rename(a: Args) -> Result<Out> {
+    filesystem(a[0], RIGHT_WRITE)?;
+    let (mut from, mut to) = ([0u8; NAME_MAX], [0u8; NAME_MAX]);
+    let from = changeable(name_arg(a[1], a[2], &mut from)?)?;
+    let to = changeable(name_arg(a[3], a[4], &mut to)?)?;
+    storage::fs().rename(from, to)?;
     value(0)
 }
 

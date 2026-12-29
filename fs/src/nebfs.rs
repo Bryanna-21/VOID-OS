@@ -426,6 +426,22 @@ impl<D: BlockDevice> Fs<D> {
         self.release(&old)
     }
 
+    /// Renaming rewrites one inode, so a power cut leaves the old name or the new one.
+    pub fn rename(&mut self, from: &[u8], to: &[u8]) -> Result<File, FsError> {
+        let f = self.lookup(from)?;
+        match self.lookup(to) {
+            Err(FsError::NotFound) => {}
+            Ok(_) => return Err(FsError::Exists),
+            Err(e) => return Err(e),
+        }
+        let mut n = self.live(f)?;
+        n.name = [0; NAME_MAX];
+        n.name[..to.len()].copy_from_slice(to);
+        n.name_len = to.len() as u32;
+        self.set_node(f.inode, &n)?;
+        Ok(f)
+    }
+
     pub fn remove(&mut self, name: &[u8]) -> Result<(), FsError> {
         let f = self.lookup(name)?;
         let old = self.live(f)?;
@@ -462,6 +478,9 @@ impl<D: BlockDevice> FileSystem for Fs<D> {
     }
     fn remove(&mut self, path: &[u8]) -> Result<(), FsError> {
         Fs::remove(self, path)
+    }
+    fn rename(&mut self, from: &[u8], to: &[u8]) -> Result<u64, FsError> {
+        Fs::rename(self, from, to).map(Self::node_of)
     }
     fn size(&mut self, node: u64) -> Result<u64, FsError> {
         Fs::size(self, Self::file(node))

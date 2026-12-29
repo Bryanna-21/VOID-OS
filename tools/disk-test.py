@@ -186,6 +186,14 @@ def phone_storage(arch, work):
             run(f"write {volume}/made-by-nebula.txt hello from {volume}")
             run(f"cat {volume}/made-by-nebula.txt", f"hello from {volume}")
         check("files are read and written on both", True)
+        for volume in use.volumes.values():
+            run(f"write {volume}/r.txt moving")
+            run(f"mkdir {volume}/new")
+            run(f"mv {volume}/r.txt {volume}/new/moved.txt")
+            run(f"cp {volume}/new/moved.txt {volume}/new/copy.txt")
+            run(f"cat {volume}/new/copy.txt", "moving")
+            run(f"cat {volume}/r.txt", "not found")
+        check("folders are made and files moved and copied on both", True)
 
     use.volumes = {}
     extra = [*pci(arch), *sd_card(work, "sd.img"), *ufs(work, "ufs.img")]
@@ -198,6 +206,12 @@ def phone_storage(arch, work):
         else:
             text = tool("debugfs", "-R", "cat /made-by-nebula.txt", path(image))
         check(f"{image}: Linux reads the new file", text == f"hello from {volume}".encode(), text)
+        for name in ("moved.txt", "copy.txt"):
+            if image == "sd.img":
+                text = tool("mcopy", "-i", path(image), f"::/new/{name}", "-")
+            else:
+                text = tool("debugfs", "-R", f"cat /new/{name}", path(image))
+            check(f"{image}: Linux reads new/{name}", text == b"moving", text)
         if image == "sd.img":
             listed = tool("mdir", "-i", path(image), "::/made-by-nebula.txt").decode()
             now = datetime.datetime.now(datetime.timezone.utc)

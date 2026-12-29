@@ -189,6 +189,62 @@ pub fn describe(error: isize) -> &'static str {
     }
 }
 
+/// Copy a file to a name that is not taken. Nothing is left behind if it fails.
+pub fn copy_file(fs: usize, from: &str, to: &str) -> Result<(), isize> {
+    let there = open(fs, to, 0);
+    if there >= 0 {
+        close(there as usize);
+        return Err(E_INVAL);
+    }
+    let source = open(fs, from, 0);
+    if source < 0 {
+        return Err(source);
+    }
+    let source = source as usize;
+    let target = open(fs, to, OPEN_CREATE | OPEN_WRITE);
+    if target < 0 {
+        close(source);
+        return Err(target);
+    }
+    let target = target as usize;
+    let mut piece = [0u8; 512];
+    let result = loop {
+        let got = read(source, &mut piece);
+        if got <= 0 {
+            break if got == 0 { Ok(()) } else { Err(got) };
+        }
+        let put = fwrite(target, &piece[..got as usize]);
+        if put != got {
+            break Err(if put < 0 { put } else { E_NOSPC });
+        }
+    };
+    close(source);
+    close(target);
+    if result.is_err() {
+        remove(fs, to);
+    }
+    result
+}
+
+/// The part of a path that names its volume: "mnt/NAME/", or nothing for the system's.
+fn volume(path: &str) -> &str {
+    match path.strip_prefix("mnt/").and_then(|rest| rest.find('/')) {
+        Some(end) => &path[..end + 5],
+        None => "",
+    }
+}
+
+/// Rename or move a file. Between two volumes it is copied and then removed.
+pub fn move_file(fs: usize, from: &str, to: &str) -> Result<(), isize> {
+    if volume(from) == volume(to) {
+        let r = rename(fs, from, to);
+        return if r < 0 { Err(r) } else { Ok(()) };
+    }
+    copy_file(fs, from, to)?;
+    let r = remove(fs, from);
+    if r < 0 { Err(r) } else { Ok(()) }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

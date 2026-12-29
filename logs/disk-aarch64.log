@@ -24,10 +24,15 @@ PASS the UFS disk is found
 PASS ls shows on-the-card.txt
 PASS ls shows on-ufs.txt
 PASS files are read and written on both
+PASS folders are made and files moved and copied on both
 PASS no panics or failures
 PASS sd.img: Linux reads the new file
+PASS sd.img: Linux reads new/moved.txt
+PASS sd.img: Linux reads new/copy.txt
 PASS the new file carries today's date
 PASS ufs.img: Linux reads the new file
+PASS ufs.img: Linux reads new/moved.txt
+PASS ufs.img: Linux reads new/copy.txt
 PASS the 4 GiB card is found
 PASS UFS behind a bridge is found
 PASS ls shows on-big-card.txt

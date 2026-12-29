@@ -26,16 +26,28 @@ A frozen app that is closed this way saves nothing.
 | App | Source (`userspace/apps/src/bin/`) | Can reach, besides the screen |
 |---|---|---|
 | About | `about.rs` | nothing |
-| Files | `files.rs` | list and read files |
+| Files | `files.rs` | all files: list, rename or move, copy, delete |
 | Calc | `calc.rs` | nothing |
 | Paint | `paint.rs` | nothing |
-| Notes | `notes.rs` | one file, `home/note`; up to 2000 characters |
+| Notes | `notes.rs` | three files, `home/note`, `home/note2`, `home/note3`; up to 2000 characters each |
 
 The keyboard starts in small letters. SHIFT once gives one capital or sign, twice locks
 (CAPS), and a third tap turns it off. A long note and a long file list scroll when dragged.
 
 If an app crashes, its memory is freed and the launcher shows a warning. About has a button
 that crashes it and one that freezes it, so both can be seen.
+
+## Files and Notes
+
+In Files, tap a file to rename or move it, copy it, or delete it. Renaming takes a whole
+path, so typing another folder or volume moves the file. A copy or rename never replaces
+an existing file. DELETE needs a second tap. Files under `sys/` can be seen but not changed.
+Files does not show file contents, and it cannot make folders; the shell's `mkdir` can.
+
+Files can read and write every other file, but cannot pass that access to another program.
+
+Notes has three notes, chosen with the tabs at the top. Changing tabs saves first. There are
+three because a program receives at most four handles when it starts.
 
 ## Adding an app
 

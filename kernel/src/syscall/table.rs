@@ -13,7 +13,7 @@ pub struct Entry {
     pub user_only: bool,
 }
 
-const COUNT: usize = SYS_SET_CLOCK + 1;
+const COUNT: usize = SYS_RENAME + 1;
 
 static TABLE: [Option<Entry>; COUNT] = {
     const fn any(handler: Handler) -> Option<Entry> {
@@ -56,6 +56,8 @@ static TABLE: [Option<Entry>; COUNT] = {
     t[SYS_KILL] = user(sys_kill);
     t[SYS_TIME] = user(sys_time);
     t[SYS_SET_CLOCK] = user(sys_set_clock);
+    t[SYS_MKDIR] = user(sys_mkdir);
+    t[SYS_RENAME] = user(sys_rename);
     t
 };
 

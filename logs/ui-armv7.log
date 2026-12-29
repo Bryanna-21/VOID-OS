@@ -1,7 +1,7 @@
 PASS the kernel found the screen and touch input
 PASS home screen shows seven apps
 PASS ABOUT runs as its own process
-PASS FILES runs with read access only
+PASS FILES lists the files
 PASS the calculator computes 12*34
 PASS sliding off a button cancels it
 PASS dragging a finger draws
@@ -9,6 +9,7 @@ PASS the status bar clock keeps running
 PASS CLEAR empties the page
 PASS capitals, small letters, signs, DEL and ENTER work
 PASS the note is still there when the app is opened again
+PASS three notes are kept apart
 PASS a long note scrolls when dragged
 PASS typing returns to the end of the note
 PASS holding HOME leaves a working app and it saves
@@ -21,6 +22,13 @@ PASS no panics, bad blits refused, permissions enforced
 PASS the note survives a reboot
 PASS a long list of files scrolls when dragged
 PASS and stops at the top
+PASS tapping a file shows what can be done with it
+PASS a file can be copied
+PASS RENAME shows the keyboard
+PASS a file can be renamed
+PASS DELETE asks twice, then deletes
+PASS system files offer no changes
+PASS the original note is untouched
 PASS CLOCK shows the date and time in Nairobi
 PASS the calendar moves to the next month
 PASS SETTINGS changes the time zone and clock style

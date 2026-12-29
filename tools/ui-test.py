@@ -55,7 +55,7 @@ ROWS = ["1234567890", "qwertyuiop", "asdfghjkl-", "zxcvbnm,.?"]
 SHIFTED = dict(zip("!\"#%'()+=/_;:*", "1234567890-,.?"))
 SHIFT = "shift"
 # Lines of a note shown above the keyboard, and files on one screen of FILES.
-NOTE_ROWS = (KEYS_Y - TOP - 50) // 24
+NOTE_ROWS = (KEYS_Y - TOP - 90) // 24
 FILE_ROWS = (BODY - 70) // 30
 
 
@@ -94,7 +94,7 @@ def reads(shot, row, text):
         for y in range(7):
             for x in range(5):
                 lit = c != " " and bool(glyphs[c][y] & (0x10 >> x))
-                seen = pixel(shot, 20 + i * 12 + x * 2, TOP + 16 + row * 24 + y * 2)
+                seen = pixel(shot, 20 + i * 12 + x * 2, TOP + 56 + row * 24 + y * 2)
                 if (seen == WHITE) != lit:
                     return False
     return True
@@ -291,7 +291,7 @@ def apps(t):
     first_about = t.open(ABOUT)
     t.check("ABOUT runs as its own process", first_about, "about.png")
     t.leave(ABOUT)
-    t.check("FILES runs with read access only", t.open(FILES), "files.png")
+    t.check("FILES lists the files", t.open(FILES), "files.png")
     t.leave(FILES)
 
     t.open(CALC)
@@ -355,6 +355,18 @@ def apps(t):
     if count(again, text, WHITE) != count(typed, text, WHITE):
         raise Failure("the reopened note does not show what was typed")
     t.check("the note is still there when the app is opened again")
+    m.tap(note_tab(1))
+    m.wait_line("notes: showing note 2")
+    type_text(m, "two")
+    m.until("note 2 does not show what was typed", lambda s: reads(s, 0, "two"))
+    m.tap(note_tab(0))
+    m.wait_line("notes: saved 3 characters")
+    m.until("note 1 did not come back", lambda s: reads(s, 0, "Hello, World!"))
+    m.tap(note_tab(1))
+    m.until("note 2 was not kept", lambda s: reads(s, 0, "two"))
+    t.check("three notes are kept apart", m.screen(), "note-2.png")
+    m.tap(note_tab(0))
+    m.until("note 1 did not come back", lambda s: reads(s, 0, "Hello, World!"))
 
     # More lines than fit: the end is followed, and dragging shows the start again.
     for _ in range(NOTE_ROWS):
@@ -362,7 +374,7 @@ def apps(t):
     type_text(m, "end")
     m.until("the screen did not follow the typing", lambda s: reads(s, NOTE_ROWS - 1, "end")
             and not reads(s, 0, "Hello"))
-    m.point(240, TOP + 30, True)
+    m.point(240, TOP + 80, True)
     m.point(240, KEYS_Y - 20)
     m.point(240, KEYS_Y - 20, False)
     shot = m.until("dragging down did not show the start",
@@ -541,6 +553,88 @@ def clock_and_settings(arch, work, shots):
             m.close()
 
 
+def note_tab(i):
+    w = (W - 40) // 3
+    return (20 + i * w + 4, TOP + 6, w - 8, 36)
+
+
+def action(i):
+    """A button of the file manager: RENAME, COPY, DELETE, BACK."""
+    return (20, TOP + 130 + i * 70, W - 40, 56)
+
+
+def open_file(m, wanted):
+    """Tap rows of the file list until the file whose name matches is open."""
+    for row in range(FILE_ROWS):
+        before = m.serial().count("files: opened ")
+        m.tap((20, TOP + 24 + row * 30, 200, 14))
+        m.wait_line("files: opened ", before + 1)
+        time.sleep(0.3)
+        name = re.findall(r"files: opened (\S+)", m.serial())[-1]
+        if re.fullmatch(wanted, name):
+            return name
+        m.tap(action(3))
+        time.sleep(0.3)
+    raise Failure(f"no file matching {wanted} in the list")
+
+
+def file_manager(arch, work, shots):
+    """Copy, rename and delete from FILES."""
+    m = Machine(arch, work)
+    try:
+        t = Suite(m, shots)
+        m.wait_line("launcher: ready")
+        m.until("no home screen", home_shown)
+        t.open(NOTES)
+        type_text(m, "hi")
+        t.leave(NOTES)
+        m.wait_line("notes: saved 2 characters")
+        t.open(FILES)
+
+        open_file(m, "home/note")
+        t.check("tapping a file shows what can be done with it", m.screen(), "file.png")
+        m.tap(action(1))
+        m.wait_line("files: copied home/note to home/note.copy")
+        t.check("a file can be copied")
+
+        open_file(m, r"home/note\.copy")
+        m.tap(action(0))
+        time.sleep(0.5)
+        for _ in "note.copy":
+            m.tap(note_key("\b"))
+        type_text(m, "diary")
+        t.check("RENAME shows the keyboard", m.screen(), "rename.png")
+        m.tap(note_key("\n"))
+        m.wait_line("files: renamed home/note.copy to home/diary")
+        t.check("a file can be renamed")
+
+        open_file(m, "home/diary")
+        m.tap(action(2))
+        time.sleep(1)
+        if "files: deleted" in m.serial():
+            raise Failure("one tap deleted a file")
+        m.tap(action(2))
+        m.wait_line("files: deleted home/diary")
+        t.check("DELETE asks twice, then deletes")
+
+        open_file(m, r"sys/.*")
+        m.tap(action(2))
+        m.tap(action(2))
+        time.sleep(1)
+        if "files: deleted sys" in m.serial():
+            raise Failure("a system file was deleted")
+        t.check("system files offer no changes", m.screen(), "system-file.png")
+        m.tap(action(3))
+        t.leave(FILES)
+        t.open(NOTES)
+        m.wait_line("notes: loaded 2 characters")
+        t.check("the original note is untouched")
+        t.leave(NOTES)
+        t.healthy()
+    finally:
+        m.close()
+
+
 def colours(shot):
     """How many pixels of each colour, whatever the screen size."""
     return collections.Counter(shot[i:i + 3] for i in range(0, len(shot), 3))
@@ -589,6 +683,7 @@ def main():
             m.close()
             persistence(a.arch, work, a.shots)
             long_list(a.arch, work, a.shots)
+            file_manager(a.arch, work, a.shots)
             clock_and_settings(a.arch, work, a.shots)
             m = None
             kernel_screens(a.arch, work, a.shots)
