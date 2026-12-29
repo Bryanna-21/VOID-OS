@@ -158,6 +158,37 @@ fn processes(t: &mut Tally) {
     );
 }
 
+fn renaming(t: &mut Tally) {
+    let fs = BOOT_HANDLE;
+    let made = io::write_file(fs, "selftest.a", b"moved").is_ok();
+    let held = open(fs, "selftest.a", 0);
+    t.check(
+        "a file can be renamed",
+        made && rename(fs, "selftest.a", "selftest.b") == 0 && open(fs, "selftest.a", 0) == E_NOENT,
+    );
+    let mut got = [0u8; 8];
+    t.check(
+        "an open handle follows the file",
+        read(held as usize, &mut got) == 5 && &got[..5] == b"moved",
+    );
+    close(held as usize);
+    t.check(
+        "a copy never replaces a file",
+        io::copy_file(fs, "selftest.b", "selftest.c").is_ok()
+            && io::copy_file(fs, "selftest.b", "selftest.c").is_err()
+            && rename(fs, "selftest.b", "selftest.c") == E_INVAL,
+    );
+    t.check(
+        "nobody may change a system program",
+        open(fs, "sys/probe", OPEN_WRITE) == E_PERM
+            && remove(fs, "sys/probe") == E_PERM
+            && rename(fs, "sys/probe", "selftest.d") == E_PERM
+            && rename(fs, "selftest.b", "sys/probe2") == E_PERM,
+    );
+    remove(fs, "selftest.b");
+    remove(fs, "selftest.c");
+}
+
 fn clock(t: &mut Tally) {
     let now = time();
     t.check("the clock gives a time after 2025", now.utc > 1_767_000_000);
@@ -253,6 +284,7 @@ fn run_tests() -> usize {
     processes(&mut t);
     killing(&mut t);
     clock(&mut t);
+    renaming(&mut t);
     ipc(&mut t);
     println!("selftest: {} passed, {} failed", t.0, t.1);
     t.1

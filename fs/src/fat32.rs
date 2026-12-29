@@ -660,6 +660,24 @@ impl<D: BlockDevice> Directories for Fat32<D> {
         self.release(f.cluster())
     }
 
+    fn relink(&mut self, from_dir: u64, from: &[u8], to_dir: u64, to: &[u8]) -> Result<u64> {
+        let old = self.find(from_dir, from)?;
+        let was = self.record(Slot::of(old.node()))?;
+        let node = self.make(to_dir, to, false)?;
+        // Everything but the name: attributes, times, first cluster and size.
+        let mut new = self.record(Slot::of(node))?;
+        new[11] = was[11];
+        new[13..].copy_from_slice(&was[13..]);
+        self.set_record(Slot::of(node), &new)?;
+        // The old name goes last, so a power cut never loses the file.
+        for &slot in &old.slots {
+            let mut r = self.record(slot)?;
+            r[0] = DELETED;
+            self.set_record(slot, &r)?;
+        }
+        Ok(node)
+    }
+
     fn length(&mut self, node: u64) -> Result<u64> {
         Ok(u64::from(get32(&self.file_record(node)?, 28)))
     }

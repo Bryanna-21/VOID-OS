@@ -4,6 +4,9 @@ PASS ls shows the system programs
 PASS write and cat round-trip a file
 PASS rm removes the file
 PASS system files cannot be overwritten
+PASS cp copies and mv renames
+PASS neither replaces a file that exists
+PASS the system stays protected
 PASS backspace edits the line
 PASS mistakes are reported
 PASS info, mem and uptime report

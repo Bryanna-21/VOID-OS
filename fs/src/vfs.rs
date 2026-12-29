@@ -21,6 +21,8 @@ pub trait FileSystem {
     fn create(&mut self, path: &[u8]) -> Result<u64>;
     fn mkdir(&mut self, path: &[u8]) -> Result<()>;
     fn remove(&mut self, path: &[u8]) -> Result<()>;
+    /// Give a file a new name, which must not be taken. Returns its node afterwards.
+    fn rename(&mut self, from: &[u8], to: &[u8]) -> Result<u64>;
     fn size(&mut self, node: u64) -> Result<u64>;
     fn read(&mut self, node: u64, off: u64, out: &mut [u8]) -> Result<usize>;
     fn write(&mut self, node: u64, off: u64, data: &[u8]) -> Result<usize>;
@@ -179,6 +181,23 @@ impl Vfs {
                 if k.volume == v && k.node == node {
                     k.live = false;
                 }
+            }
+        }
+        self.volumes[v].fs.flush()
+    }
+
+    /// Rename or move a file within one volume. Open handles follow it.
+    pub fn rename(&mut self, from: &[u8], to: &[u8]) -> Result<()> {
+        let (v, from) = self.route(from)?;
+        let (other, to) = self.route(to)?;
+        if v != other {
+            return Err(FsError::Unsupported);
+        }
+        let old = self.volumes[v].fs.lookup(from)?;
+        let new = self.volumes[v].fs.rename(from, to)?;
+        for k in &mut self.known {
+            if k.volume == v && k.node == old {
+                k.node = new;
             }
         }
         self.volumes[v].fs.flush()

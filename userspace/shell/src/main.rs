@@ -6,12 +6,15 @@ use libos::*;
 const FS: usize = BOOT_HANDLE;
 const ALL: u32 = RIGHT_READ | RIGHT_WRITE | RIGHT_GRANT;
 
-const HELP: [&str; 9] = [
+const HELP: [&str; 12] = [
     "help              this list",
     "ls                list files",
     "cat NAME          show a file",
     "write NAME TEXT   replace a file with TEXT",
     "rm NAME           remove a file",
+    "cp NAME NEW       copy a file",
+    "mv NAME NEW       rename or move a file",
+    "mkdir NAME        make a folder (on FAT32 and ext2 disks)",
     "run NAME          run a program that needs no permissions",
     "info | mem | uptime   about this machine",
     "test              run the user-space self-test",
@@ -57,7 +60,9 @@ fn command(line: &str) {
                 }
             }),
         ),
-        ("cat" | "write" | "rm" | "run", "") => println!("{verb}: which file?"),
+        ("cat" | "write" | "rm" | "cp" | "mv" | "mkdir" | "run", "") => {
+            println!("{verb}: which file?")
+        }
         ("cat", _) => {
             let mut last = b'\n';
             let result = io::read_file(FS, name, |piece| {
@@ -70,8 +75,18 @@ fn command(line: &str) {
             report(name, result);
         }
         // The system programs are reinstalled at boot; keep them from being broken.
-        ("write" | "rm", _) if name.starts_with("sys/") => {
+        ("write" | "rm" | "mv" | "mkdir", _) if name.starts_with("sys/") => {
             println!("{name}: system files are protected")
+        }
+        ("cp" | "mv", _) if text.is_empty() => println!("{verb}: to what name?"),
+        ("cp" | "mv", _) if text.starts_with("sys/") => {
+            println!("{text}: system files are protected")
+        }
+        ("cp", _) => report(text, io::copy_file(FS, name, text)),
+        ("mv", _) => report(name, io::move_file(FS, name, text)),
+        ("mkdir", _) => {
+            let r = mkdir(FS, name);
+            report(name, if r < 0 { Err(r) } else { Ok(()) });
         }
         ("write", _) => report(name, io::write_file(FS, name, text.as_bytes())),
         ("rm", _) => {

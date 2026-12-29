@@ -754,6 +754,32 @@ impl<D: BlockDevice> Directories for Ext2<D> {
         Ok(())
     }
 
+    fn relink(&mut self, from_dir: u64, from: &[u8], to_dir: u64, to: &[u8]) -> Result<u64> {
+        self.writable()?;
+        if to.len() > 255 || to.contains(&0) {
+            return Err(FsError::BadName);
+        }
+        let n = self.child(from_dir, from)?.node as u32;
+        if self.named(to_dir, to)?.is_some() {
+            return Err(FsError::Exists);
+        }
+        // Both names exist for a moment, and the link count says so, so that a power
+        // cut never loses the file.
+        let mut inode = self.inode(n)?;
+        let links = inode.links();
+        inode.set_links(links + 1);
+        self.set_inode(n, &inode)?;
+        if let Err(e) = self.link(to_dir as u32, to, n, false) {
+            inode.set_links(links);
+            self.set_inode(n, &inode)?;
+            return Err(e);
+        }
+        self.unname(from_dir as u32, from)?;
+        inode.set_links(links);
+        self.set_inode(n, &inode)?;
+        Ok(u64::from(n))
+    }
+
     fn length(&mut self, node: u64) -> Result<u64> {
         Ok(self.file(node)?.size())
     }

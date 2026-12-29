@@ -19,8 +19,8 @@ This is many months of work. It is delivered in batches, each tested before the 
 
 ## Next batches
 
-1. Files: rename, move, copy, directories; several notes.
-2. Services and a process monitor; more settings.
-3. Packages: install an app without rebuilding the OS.
+1. Services and a process monitor; more settings.
+2. Packages: install an app without rebuilding the OS.
+3. Networking: virtio-net, IPv4, DHCP, DNS, TCP and UDP.
 
 A QEMU-only release is an experimental emulator system, not a phone OS.

@@ -25,6 +25,8 @@ pub trait Directories {
     fn make(&mut self, dir: u64, name: &[u8], directory: bool) -> Result<u64>;
     /// Remove a file, or an empty directory.
     fn unlink(&mut self, dir: u64, name: &[u8]) -> Result<()>;
+    /// Move the file `from` to the free name `to`; returns its node afterwards.
+    fn relink(&mut self, from_dir: u64, from: &[u8], to_dir: u64, to: &[u8]) -> Result<u64>;
     fn length(&mut self, node: u64) -> Result<u64>;
     fn read_at(&mut self, node: u64, off: u64, out: &mut [u8]) -> Result<usize>;
     fn write_at(&mut self, node: u64, off: u64, data: &[u8]) -> Result<usize>;
@@ -123,6 +125,19 @@ impl<T: Directories> FileSystem for T {
     fn remove(&mut self, path: &[u8]) -> Result<()> {
         let (dir, name) = parent(self, path)?;
         self.unlink(dir, name)
+    }
+    fn rename(&mut self, from: &[u8], to: &[u8]) -> Result<u64> {
+        let (from_dir, from) = parent(self, from)?;
+        let (to_dir, to) = parent(self, to)?;
+        // Moving a directory would mean rewriting what is inside it; only files move.
+        if self.child(from_dir, from)?.directory {
+            return Err(FsError::Unsupported);
+        }
+        match self.child(to_dir, to) {
+            Err(FsError::NotFound) => self.relink(from_dir, from, to_dir, to),
+            Ok(_) => Err(FsError::Exists),
+            Err(e) => Err(e),
+        }
     }
     fn size(&mut self, node: u64) -> Result<u64> {
         self.length(node)

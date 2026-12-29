@@ -169,6 +169,21 @@ pub fn seek(h: usize, off: usize) -> isize {
 pub fn remove(fs: usize, name: &str) -> isize {
     call(SYS_REMOVE, [fs, name.as_ptr() as usize, name.len(), 0, 0])
 }
+pub fn mkdir(fs: usize, name: &str) -> isize {
+    call(SYS_MKDIR, [fs, name.as_ptr() as usize, name.len(), 0, 0])
+}
+pub fn rename(fs: usize, from: &str, to: &str) -> isize {
+    call(
+        SYS_RENAME,
+        [
+            fs,
+            from.as_ptr() as usize,
+            from.len(),
+            to.as_ptr() as usize,
+            to.len(),
+        ],
+    )
+}
 pub fn list(fs: usize, index: usize, name: &mut [u8; NAME_MAX]) -> isize {
     call(SYS_LIST, [fs, index, name.as_mut_ptr() as usize, 0, 0])
 }

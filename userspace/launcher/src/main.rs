@@ -17,10 +17,10 @@ struct Held {
 #[derive(Clone, Copy)]
 enum Needs {
     Nothing,
-    /// Listing and reading files.
-    ReadFiles,
-    /// One file, read and write; nothing else on the disk.
-    OneFile(&'static str),
+    /// The file manager: listing, reading and changing files. It cannot pass that on.
+    AllFiles,
+    /// Named files, read and write; nothing else on the disk.
+    Files(&'static [&'static str]),
 }
 
 struct App {
@@ -41,7 +41,7 @@ const APPS: [App; 7] = [
         name: "FILES",
         path: "sys/files",
         colour: 0x0027_ae60,
-        needs: Needs::ReadFiles,
+        needs: Needs::AllFiles,
     },
     App {
         name: "CALC",
@@ -59,7 +59,7 @@ const APPS: [App; 7] = [
         name: "NOTES",
         path: "sys/notes",
         colour: 0x009b_51e0,
-        needs: Needs::OneFile("home/note"),
+        needs: Needs::Files(&["home/note", "home/note2", "home/note3"]),
     },
     App {
         name: "CLOCK",
@@ -71,7 +71,7 @@ const APPS: [App; 7] = [
         name: "SETTINGS",
         path: "sys/settings",
         colour: 0x0060_6a80,
-        needs: Needs::OneFile(settings::PATH),
+        needs: Needs::Files(&[settings::PATH]),
     },
 ];
 
@@ -116,14 +116,30 @@ fn start(held: Held, app: &App, home: Rect) -> Result<(), &'static str> {
     let screen = (display, all);
     let pid = match app.needs {
         Needs::Nothing => launch(fs, app.path, &[screen]),
-        Needs::ReadFiles => launch(fs, app.path, &[screen, (fs, RIGHT_READ)]),
-        Needs::OneFile(name) => {
-            let file = open(fs, name, OPEN_CREATE | OPEN_WRITE);
-            if file < 0 {
+        Needs::AllFiles => launch(fs, app.path, &[screen, (fs, all)]),
+        Needs::Files(names) => {
+            // The screen and up to three files: what one program can be handed.
+            let mut grants = [screen; 4];
+            let mut count = 1;
+            for name in names {
+                let file = open(fs, name, OPEN_CREATE | OPEN_WRITE);
+                if file < 0 {
+                    break;
+                }
+                grants[count] = (file as usize, all);
+                count += 1;
+            }
+            let pid = if count == names.len() + 1 {
+                launch(fs, app.path, &grants[..count])
+            } else {
+                -1
+            };
+            for &(file, _) in &grants[1..count] {
+                close(file);
+            }
+            if count != names.len() + 1 {
                 return Err("COULD NOT OPEN ITS FILE");
             }
-            let pid = launch(fs, app.path, &[screen, (file as usize, all)]);
-            close(file as usize);
             pid
         }
     };

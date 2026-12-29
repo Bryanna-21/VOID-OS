@@ -37,6 +37,12 @@ pub const SYS_KILL: usize = 25;
 pub const SYS_TIME: usize = 26;
 /// display, zone, style: how every program shows the time. Needs RIGHT_CONTROL.
 pub const SYS_SET_CLOCK: usize = 27;
+/// filesystem, name, length: make a directory (FAT32 and ext2 volumes).
+pub const SYS_MKDIR: usize = 28;
+/// filesystem, old name, length, new name, length: rename or move a file within a volume.
+pub const SYS_RENAME: usize = 29;
+/// The system's own programs live here. No program may change anything under it.
+pub const SYSTEM_DIR: &[u8] = b"sys/";
 /// The furthest time zones from UTC, in minutes.
 pub const ZONE_MIN: i32 = -12 * 60;
 pub const ZONE_MAX: i32 = 14 * 60;

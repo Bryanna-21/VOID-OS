@@ -98,6 +98,18 @@ return `KernelError` (`error.rs`), which becomes a negative number at the bounda
 started, and `HELD` tells the launcher how long a finger has rested on HOME. A killed
 program is marked and ends on its way out of the kernel, never from outside.
 
+## Files
+
+`RENAME` works within one volume; `libos` copies and then removes to move between volumes.
+It never replaces an existing file, and open handles follow the file. Folders cannot be
+renamed. `MKDIR` works on FAT32 and ext2.
+
+The kernel refuses to write, create, rename or remove anything under `sys/`, where the
+system programs live, whatever rights the caller holds.
+
+On FAT32 the new name is written before the old one is removed, so power loss in between can
+leave both names pointing at the same data. Run `fsck` before changing either.
+
 ## Time
 
 The kernel reads UTC from the PL031 named in the device tree. `TIME` returns it with the
