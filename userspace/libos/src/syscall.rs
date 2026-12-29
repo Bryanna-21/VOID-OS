@@ -64,11 +64,70 @@ pub fn time() -> Time {
     }
 }
 
-pub fn set_clock(display: usize, zone: i32, hours: u32) -> isize {
+pub fn set_clock(display: usize, zone: i32, hours: u32, shift: i32) -> isize {
     call(
         SYS_SET_CLOCK,
-        [display, zone as usize, hours as usize, 0, 0],
+        [display, zone as usize, hours as usize, shift as usize, 0],
     )
+}
+
+/// One running process.
+#[derive(Clone, Copy, Default)]
+pub struct Process {
+    pub pid: u32,
+    pub parent: u32,
+    pub pages: u32,
+    pub ticks: u32,
+    /// `PROCESS_*`.
+    pub state: u32,
+    name: [u8; PROCESS_NAME],
+}
+
+impl Process {
+    pub fn name(&self) -> &str {
+        let len = self
+            .name
+            .iter()
+            .position(|&b| b == 0)
+            .unwrap_or(PROCESS_NAME);
+        core::str::from_utf8(&self.name[..len]).unwrap_or("?")
+    }
+
+    pub fn state_name(&self) -> &'static str {
+        match self.state {
+            PROCESS_RUNNING => "running",
+            PROCESS_READY => "ready",
+            _ => "waiting",
+        }
+    }
+}
+
+/// The `index`-th running process. `handle` must carry `RIGHT_SYSTEM`.
+pub fn process(handle: usize, index: usize) -> Result<Process, isize> {
+    let mut raw = [0u8; PROCESS_BYTES];
+    let r = call(
+        SYS_PROCESS,
+        [handle, index, raw.as_mut_ptr() as usize, 0, 0],
+    );
+    if r < 0 {
+        return Err(r);
+    }
+    let word = |i: usize| u32::from_le_bytes(core::array::from_fn(|b| raw[i * 4 + b]));
+    let mut name = [0; PROCESS_NAME];
+    name.copy_from_slice(&raw[20..]);
+    Ok(Process {
+        pid: word(0),
+        parent: word(1),
+        pages: word(2),
+        ticks: word(3),
+        state: word(4),
+        name,
+    })
+}
+
+/// Turn off or restart (`POWER_*`). Returns only if that was refused.
+pub fn power(handle: usize, what: usize) -> isize {
+    call(SYS_POWER, [handle, what, 0, 0, 0])
 }
 
 pub fn ticks() -> usize {

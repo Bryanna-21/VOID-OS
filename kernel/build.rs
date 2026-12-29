@@ -16,7 +16,7 @@ fn main() {
     let out = env::var("OUT_DIR").unwrap();
     for name in [
         "init", "shell", "launcher", "selftest", "probe", "about", "files", "calc", "paint",
-        "notes", "clock", "settings",
+        "notes", "clock", "settings", "system",
     ] {
         let from = format!("{dir}/../dist/{arch}/user/{name}.elf");
         println!("cargo:rerun-if-changed={from}");

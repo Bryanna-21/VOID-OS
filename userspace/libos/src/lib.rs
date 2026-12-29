@@ -14,6 +14,7 @@ pub mod calc;
 pub mod calendar;
 pub mod edit;
 pub mod io;
+pub mod log;
 pub mod settings;
 pub mod syscall;
 pub mod ui;

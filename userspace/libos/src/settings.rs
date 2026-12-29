@@ -3,7 +3,7 @@
 use crate::abi::{ZONE_MAX, ZONE_MIN};
 
 pub const PATH: &str = "home/settings";
-/// Longest file read or written.
+/// Longest file read or written. Every possible set of settings fits.
 pub const SIZE: usize = 128;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -12,6 +12,8 @@ pub struct Settings {
     pub zone: i32,
     /// 12 or 24.
     pub hours: u32,
+    /// Seconds by which the time set by hand differs from the machine's clock.
+    pub shift: i32,
 }
 
 impl Default for Settings {
@@ -20,6 +22,7 @@ impl Default for Settings {
         Settings {
             zone: 180,
             hours: 24,
+            shift: 0,
         }
     }
 }
@@ -44,6 +47,11 @@ impl Settings {
                         s.hours = h;
                     }
                 }
+                Some(("shift", v)) => {
+                    if let Ok(n) = v.parse() {
+                        s.shift = n;
+                    }
+                }
                 _ => {}
             }
         }
@@ -52,7 +60,10 @@ impl Settings {
 
     /// The file's contents, written into `out`; returns their length.
     pub fn write(&self, out: &mut [u8; SIZE]) -> usize {
-        let text = crate::ui::Text::of(format_args!("zone={}\nhours={}\n", self.zone, self.hours));
+        let text = crate::ui::Text::of(format_args!(
+            "zone={}\nhours={}\nshift={}\n",
+            self.zone, self.hours, self.shift
+        ));
         out[..text.get().len()].copy_from_slice(text.get());
         text.get().len()
     }
@@ -73,6 +84,20 @@ pub fn zone_name(zone: i32) -> crate::ui::Text {
     crate::ui::Text::of(format_args!("UTC{sign}{:02}:{:02}", z / 60, z % 60))
 }
 
+/// Tell the kernel how the saved settings want the time shown (the defaults if none are
+/// saved). `display` must carry `RIGHT_CONTROL`. Returns false if the kernel refused.
+pub fn apply(fs: usize, display: usize) -> bool {
+    let file = crate::open(fs, PATH, 0);
+    let s = if file < 0 {
+        Settings::default()
+    } else {
+        let s = Settings::load(file as usize);
+        crate::close(file as usize);
+        s
+    };
+    crate::set_clock(display, s.zone, s.hours, s.shift) == 0
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -83,6 +108,7 @@ mod tests {
         let s = Settings {
             zone: -210,
             hours: 12,
+            shift: -86_400,
         };
         let mut buf = [0; SIZE];
         let n = s.write(&mut buf);

@@ -30,6 +30,9 @@ A frozen app that is closed this way saves nothing.
 | Calc | `calc.rs` | nothing |
 | Paint | `paint.rs` | nothing |
 | Notes | `notes.rs` | three files, `home/note`, `home/note2`, `home/note3`; up to 2000 characters each |
+| Clock | `clock.rs` | nothing |
+| Settings | `settings.rs` | the settings file |
+| System | `system.rs` | the list of running programs, the system log (read only), restart and power off |
 
 The keyboard starts in small letters. SHIFT once gives one capital or sign, twice locks
 (CAPS), and a third tap turns it off. A long note and a long file list scroll when dragged.
@@ -48,6 +51,16 @@ Files can read and write every other file, but cannot pass that access to anothe
 
 Notes has three notes, chosen with the tabs at the top. Changing tabs saves first. There are
 three because a program receives at most four handles when it starts.
+
+## System and Settings
+
+SYSTEM shows each program's memory and processor time, and the newest lines of
+`home/system.log`. RESTART and POWER OFF need a second tap. The shell has `ps`, `reboot`
+and `poweroff`.
+
+SET DATE AND TIME, in Settings, moves the clock by days, hours and minutes. The machine's
+own clock is not changed; the difference is saved and applied at each start.
+USE DEVICE CLOCK removes it. A machine with no clock cannot have its time set.
 
 ## Adding an app
 
@@ -86,7 +99,7 @@ forces within one tick.
 
 The status bar shows local time (East Africa Time until changed). CLOCK adds the date and
 a month calendar. SETTINGS changes the time zone, in half hours, and 12 or 24-hour style,
-and saves at once; other screens follow when it is left.
+and the date and time, and saves at once; other screens follow when it is left.
 
 ## Limits
 

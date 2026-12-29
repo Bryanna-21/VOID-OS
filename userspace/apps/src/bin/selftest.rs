@@ -194,8 +194,20 @@ fn clock(t: &mut Tally) {
     t.check("the clock gives a time after 2025", now.utc > 1_767_000_000);
     t.check(
         "only the display's holder sets the clock style",
-        set_clock(BOOT_HANDLE, 0, 24) == E_PERM
+        set_clock(BOOT_HANDLE, 0, 24, 0) == E_PERM
             && call(SYS_TIME, [0x4008_0000, 0, 0, 0, 0]) == E_FAULT,
+    );
+}
+
+/// The test is given the whole filesystem, but not the right to manage the system.
+fn system(t: &mut Tally) {
+    t.check(
+        "without the system right there is no process list",
+        matches!(process(BOOT_HANDLE, 0), Err(E_PERM)),
+    );
+    t.check(
+        "without the system right there is no restart or power off",
+        power(BOOT_HANDLE, POWER_RESTART) == E_PERM && power(BOOT_HANDLE, POWER_OFF) == E_PERM,
     );
 }
 
@@ -284,6 +296,7 @@ fn run_tests() -> usize {
     processes(&mut t);
     killing(&mut t);
     clock(&mut t);
+    system(&mut t);
     renaming(&mut t);
     ipc(&mut t);
     println!("selftest: {} passed, {} failed", t.0, t.1);

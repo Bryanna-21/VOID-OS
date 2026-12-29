@@ -75,6 +75,9 @@ pub fn spawn_program(name: &[u8], arg: usize, give: Option<Cap>, prio: u8) -> Re
 
     let root = arch::new_space().ok_or(KernelError::NoMemory)?;
     let mut p = Process::new(root);
+    let short = name.rsplit(|&b| b == b'/').next().unwrap_or(name);
+    let len = short.len().min(p.name.len());
+    p.name[..len].copy_from_slice(&short[..len]);
     let started = load(&mut p, &image).and_then(|entry| {
         let (id, frame) = sched::new_thread(prio, 0xff).ok_or(KernelError::NoMemory)?;
         Ok((entry, id, frame))

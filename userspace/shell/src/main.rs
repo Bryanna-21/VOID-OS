@@ -6,7 +6,7 @@ use libos::*;
 const FS: usize = BOOT_HANDLE;
 const ALL: u32 = RIGHT_READ | RIGHT_WRITE | RIGHT_GRANT;
 
-const HELP: [&str; 12] = [
+const HELP: [&str; 16] = [
     "help              this list",
     "ls                list files",
     "cat NAME          show a file",
@@ -17,6 +17,10 @@ const HELP: [&str; 12] = [
     "mkdir NAME        make a folder (on FAT32 and ext2 disks)",
     "run NAME          run a program that needs no permissions",
     "info | mem | uptime   about this machine",
+    "ps                list running programs",
+    "reboot            restart the machine",
+    "poweroff          turn the machine off",
+    "exit              end this shell; a new one starts",
     "test              run the user-space self-test",
     "(backspace edits the line)",
 ];
@@ -39,6 +43,28 @@ fn run(name: &str, give: usize, mask: u32) {
         println!("{name}: stopped by a fault");
     } else {
         println!("{name}: ended with {status}");
+    }
+}
+
+fn ps() {
+    println!("PID        PARENT     KiB   CPU s  STATE    NAME");
+    for i in 0.. {
+        match process(FS, i) {
+            Ok(p) => println!(
+                "{:<10} {:<10} {:<5} {:<6} {:<8} {}",
+                p.pid,
+                p.parent,
+                p.pages * 4,
+                p.ticks / 100,
+                p.state_name(),
+                p.name()
+            ),
+            Err(E_NOENT) => break,
+            Err(e) => {
+                println!("ps: {}", describe(e));
+                break;
+            }
+        }
     }
 }
 
@@ -111,6 +137,10 @@ fn command(line: &str) {
             println!("up {:02}:{:02}:{:02}", s / 3600, s / 60 % 60, s % 60);
         }
         ("test", _) => run("sys/selftest", FS, ALL),
+        ("ps", _) => ps(),
+        ("exit", _) => exit(0),
+        ("reboot", _) => report("reboot", Err(power(FS, POWER_RESTART))),
+        ("poweroff", _) => report("poweroff", Err(power(FS, POWER_OFF))),
         _ => println!("{verb}: unknown command, try help"),
     }
 }

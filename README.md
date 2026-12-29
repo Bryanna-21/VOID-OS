@@ -1,7 +1,7 @@
 # Nebula OS (VOID-OS)
 
 A small, self-contained operating system in Rust for **AArch64** and **ARMv7-A**, aiming
-at phones from 1 GB of RAM. So far: a kernel, a bootloader, an init process, a recovery shell, a launcher and seven apps, with no
+at phones from 1 GB of RAM. So far: a kernel, a bootloader, an init process, a recovery shell, a launcher and eight apps, with no
 third-party crates.
 
 **It runs in QEMU's `virt` machine only. It does not run on a phone yet.**
@@ -14,7 +14,7 @@ third-party crates.
 | Filesystems | NebFS as root; FAT32 and ext2 volumes, also in GPT or MBR partitions, under `mnt/` |
 | Bootloader | A/B slots with automatic fallback, SHA-256 checks and optional Ed25519 signatures; see `docs/BOOTLOADER.md` |
 | Screen and touch | virtio display and tablet; see `docs/DISPLAY.md` |
-| Userspace | `init`, a serial recovery shell, a launcher, and About, Files, Calc, Paint, Notes, Clock and Settings, each its own process |
+| Userspace | `init`, a serial recovery shell, a launcher, and About, Files, Calc, Paint, Notes, Clock, Settings and System, each its own process |
 | Drivers | PCIe, SD and UFS used by the kernel; touch, power, buses and others tested only in simulation, see `docs/ARCHITECTURE.md` |
 | Workflows | Checks and boot tests on every push, nightly matrix, tagged releases |
 

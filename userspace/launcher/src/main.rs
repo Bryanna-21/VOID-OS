@@ -2,7 +2,7 @@
 //! it needs, and comes back when it ends.
 #![cfg_attr(target_os = "none", no_std, no_main)]
 use libos::gfx::Rect;
-use libos::settings::{self, Settings};
+use libos::settings;
 use libos::ui::{self, Screen, TOP, Text, Ui};
 use libos::*;
 
@@ -21,6 +21,8 @@ enum Needs {
     AllFiles,
     /// Named files, read and write; nothing else on the disk.
     Files(&'static [&'static str]),
+    /// Seeing every process, reading the system log, restarting and powering off.
+    System,
 }
 
 struct App {
@@ -30,7 +32,7 @@ struct App {
     needs: Needs,
 }
 
-const APPS: [App; 7] = [
+const APPS: [App; 8] = [
     App {
         name: "ABOUT",
         path: "sys/about",
@@ -73,6 +75,12 @@ const APPS: [App; 7] = [
         colour: 0x0060_6a80,
         needs: Needs::Files(&[settings::PATH]),
     },
+    App {
+        name: "SYSTEM",
+        path: "sys/system",
+        colour: 0x008d_6e63,
+        needs: Needs::System,
+    },
 ];
 
 struct Home {
@@ -94,17 +102,8 @@ fn icon(ui: &Ui, i: usize) -> Rect {
     }
 }
 
-/// Tell the kernel how the saved settings want the time shown.
 fn apply_settings(held: Held) {
-    let file = open(held.fs, settings::PATH, 0);
-    let s = if file < 0 {
-        Settings::default()
-    } else {
-        let s = Settings::load(file as usize);
-        close(file as usize);
-        s
-    };
-    if set_clock(held.display, s.zone, s.hours) != 0 {
+    if !settings::apply(held.fs, held.display) {
         println!("launcher: FAIL could not set the clock style");
     }
 }
@@ -142,6 +141,16 @@ fn start(held: Held, app: &App, home: Rect) -> Result<(), &'static str> {
             }
             pid
         }
+        Needs::System => {
+            let file = open(fs, log::PATH, OPEN_CREATE);
+            if file < 0 {
+                return Err("COULD NOT OPEN ITS FILE");
+            }
+            let grants = [(display, all | RIGHT_SYSTEM), (file as usize, RIGHT_READ)];
+            let pid = launch(fs, app.path, &grants);
+            close(file as usize);
+            pid
+        }
     };
     if pid < 0 {
         return Err("COULD NOT START");
@@ -152,6 +161,9 @@ fn start(held: Held, app: &App, home: Rect) -> Result<(), &'static str> {
     while next_touch(display).is_some() {}
     println!("launcher: {} ended with {status}", app.name);
     apply_settings(held);
+    if status != 0 {
+        log::event(fs, format_args!("{} ended with {status}", app.name));
+    }
     match status {
         0 => Ok(()),
         s if s == STATUS_KILLED as isize => Err("WAS CLOSED"),

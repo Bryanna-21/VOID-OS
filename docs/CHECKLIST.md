@@ -10,14 +10,16 @@ on physical hardware. Update this file with every batch.
 |---|---|---|
 | Start, run, exit, crash isolation, memory reclaimed | Done | Self-test, screen and soak tests |
 | Close a frozen app | Done | Hold HOME. A frozen launcher cannot be closed |
-| Real-time clock, time zone, 12/24-hour | Done | PL031 only. The time itself cannot be set by hand |
+| Real-time clock, time zone, 12/24-hour | Done | PL031 only. The date and time can also be set by hand |
 | Clock and calendar app | Done | |
-| Persistent settings | Partial | Time zone and clock style only |
+| Persistent settings | Partial | Time zone, clock style, and date and time |
 | File operations | Partial | Create, read, write, delete, rename, move, copy; folders on FAT32 and ext2. NebFS has no empty folders, and folders cannot be renamed, moved or copied |
 | Background apps, switching | Missing | One app at a time |
-| Priorities, resource limits, process monitor | Missing | |
-| Service management, logging | Missing | `init` starts one program and restarts it |
-| Power management | Missing | Power-off only |
+| Process monitor | Done | SYSTEM app and `ps`: memory and processor time, behind its own permission. It cannot stop programs |
+| Priorities, resource limits | Partial | A fixed memory quota and priority per program; neither can be changed |
+| Service management | Partial | `init` watches the shell and the launcher and restarts them; the services are built in |
+| System log | Partial | `home/system.log`: boots and programs that ended badly; 2 KB, not tamper-proof |
+| Power management | Partial | Restart and power off. No sleep, battery or processor speed control |
 
 ## Storage
 
@@ -59,9 +61,9 @@ support.
 
 | Item | State | Notes |
 |---|---|---|
-| Launcher, touch keyboard, seven apps | Done | |
+| Launcher, touch keyboard, eight apps | Done | |
 | Windows, switching, notifications, accessibility | Missing | |
-| Text editor, terminal, image viewer, media player, monitor | Missing | Media also needs audio |
+| Text editor, terminal, image viewer, media player | Missing | Media also needs audio |
 | Disk images, release workflow, checksums, bill of materials | Partial | Not yet run for a real release |
 | Installer, first boot, in-system updates, factory reset | Missing | |
 | Physical ARM64 board | Hardware | Choose one board with public documentation |

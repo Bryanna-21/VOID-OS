@@ -23,15 +23,15 @@ BACKGROUND = (0x10, 0x16, 0x26)
 ACCENT = (0x7C, 0x5C, 0xFF)
 ICONS = [(0x2F, 0x80, 0xED), (0x27, 0xAE, 0x60), (0xF2, 0x99, 0x4A), (0xEB, 0x57, 0x57),
          (0x9B, 0x51, 0xE0),
-         (0x14, 0x9E, 0x9E), (0x60, 0x6A, 0x80)]
+         (0x14, 0x9E, 0x9E), (0x60, 0x6A, 0x80), (0x8D, 0x6E, 0x63)]
 BANNER = (0x80, 0x20, 0x30)
 WHITE = (0xF0, 0xF4, 0xFF)
 
 # The same geometry as the programs in userspace/.
 TOP, BOTTOM = 44, 72
 BODY = H - TOP - BOTTOM
-ABOUT, FILES, CALC, PAINT, NOTES, CLOCK, SETTINGS = range(7)
-NAMES = ["ABOUT", "FILES", "CALC", "PAINT", "NOTES", "CLOCK", "SETTINGS"]
+ABOUT, FILES, CALC, PAINT, NOTES, CLOCK, SETTINGS, SYSTEM = range(8)
+NAMES = ["ABOUT", "FILES", "CALC", "PAINT", "NOTES", "CLOCK", "SETTINGS", "SYSTEM"]
 
 
 def icon(i):
@@ -286,7 +286,7 @@ def apps(t):
     m.wait_line("launcher: ready")
     t.check("the kernel found the screen and touch input"
             if f"display: {W}x{H}, touch" in m.serial() else "home screen started")
-    t.check("home screen shows seven apps", m.until("no home screen", home_shown), "home.png")
+    t.check("home screen shows eight apps", m.until("no home screen", home_shown), "home.png")
 
     first_about = t.open(ABOUT)
     t.check("ABOUT runs as its own process", first_about, "about.png")
@@ -544,13 +544,82 @@ def clock_and_settings(arch, work, shots):
                 t.open(CLOCK)
                 m.wait_line("clock: 2027-03-06 01:3")
                 t.check("the new time zone applies to other apps")
+                t.leave(CLOCK)
+                t.open(SETTINGS)
+                m.tap(SET_TIME)
+                m.tap(time_button(3))
+                m.tap(time_button(4))
+                m.wait_line("shift=90000")
+                t.check("SETTINGS sets the date and time by hand", m.screen(), "set-time.png")
+                m.tap(time_button(7))
+                t.leave(SETTINGS)
+                t.open(CLOCK)
+                m.wait_line("clock: 2027-03-07 02:3")
+                t.check("other apps show the time that was set")
             else:
-                m.wait_line("clock: 2027-03-06 01:3")
+                m.wait_line("clock: 2027-03-07 02:3")
                 t.check("settings survive a reboot", m.screen(), "clock-after-reboot.png")
             t.leave(CLOCK)
             t.healthy()
         finally:
             m.close()
+
+
+# The page of SETTINGS that sets the date and time.
+SET_TIME = (20, TOP + 320, W - 40, 56)
+
+
+def time_button(i):
+    w = (W - 80) // 3
+    if i < 6:
+        return (20 + (i % 3) * (w + 20), TOP + 80 + (i // 3) * 62, w, 52)
+    return (20, TOP + 214 + (i - 6) * 62, W - 40, 52)
+
+
+def system_tab(i):
+    w = (W - 60) // 2
+    return (20 + i * (w + 20), TOP + 6, w, 40)
+
+
+def power_button(i):
+    w = (W - 60) // 2
+    return (20 + i * (w + 20), TOP + BODY - 66, w, 52)
+
+
+def system_app(arch, work, shots):
+    """Running programs, the log, and restarting and powering off from the screen."""
+    disk = os.path.join(work, "system.img")
+    with open(disk, "wb") as f:
+        f.truncate(16 << 20)
+    m = Machine(arch, work, disk)
+    try:
+        t = Suite(m, shots)
+        m.wait_line("launcher: ready")
+        m.until("no home screen", home_shown)
+        t.open(SYSTEM)
+        t.check("SYSTEM lists the running programs", m.screen(), "system.png")
+        m.tap(system_tab(1))
+        m.wait_line("system: showing the log")
+        t.check("SYSTEM shows the log", m.screen(), "system-log.png")
+        m.tap(power_button(0))
+        time.sleep(1)
+        if "power: restarting" in m.serial():
+            raise Failure("one tap restarted the machine")
+        t.check("one tap does not restart", m.screen(), "tap-again.png")
+        m.tap(power_button(0))
+        m.wait_line("power: restarting")
+        m.wait_line("launcher: ready", 2)
+        m.until("no home screen", home_shown)
+        t.check("two taps restart the machine")
+        t.open(SYSTEM)
+        m.tap(power_button(1))
+        m.tap(power_button(1))
+        m.wait_line("power: off")
+        m.process.wait(timeout=PATIENCE)
+        t.check("two taps turn the machine off")
+        t.healthy()
+    finally:
+        m.close()
 
 
 def note_tab(i):
@@ -685,6 +754,7 @@ def main():
             long_list(a.arch, work, a.shots)
             file_manager(a.arch, work, a.shots)
             clock_and_settings(a.arch, work, a.shots)
+            system_app(a.arch, work, a.shots)
             m = None
             kernel_screens(a.arch, work, a.shots)
         except Failure as e:
