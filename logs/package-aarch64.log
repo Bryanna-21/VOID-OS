@@ -1,0 +1,14 @@
+PASS the sample package installs
+PASS an installed app starts, and with no handles gets nothing
+PASS no program can change an installed app by hand
+PASS a newer version updates it
+PASS an older version is refused
+PASS damaged, cut off and wrong-processor packages are refused
+PASS no more than four apps can be installed
+PASS removing an app makes room, and only apps can be removed
+PASS installed apps survive a restart
+PASS an unsigned app installed earlier no longer starts
+PASS a signed package installs and starts
+PASS a signed update is accepted
+PASS unsigned, wrongly signed and altered packages are refused
+package tests (aarch64): all passed

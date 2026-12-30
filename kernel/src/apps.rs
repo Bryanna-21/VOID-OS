@@ -1,0 +1,168 @@
+//! Installing, checking and removing application packages.
+use crate::arch;
+use crate::fs::storage;
+use alloc::format;
+use alloc::vec::Vec;
+use nebula_core::error::{KernelError, Result};
+use nebula_core::package::{self, HEADER, Manifest};
+use nebula_core::{ed25519, elf, sha256};
+use nebula_fs::NAME_MAX;
+
+/// The key packages must be signed with, fixed when the kernel is built. Without one,
+/// packages are only checked for damage.
+const KEY: Option<[u8; 32]> = match option_env!("VOID_PACKAGE_KEY") {
+    Some(hex) if !hex.is_empty() => Some(parse_key(hex.as_bytes())),
+    _ => None,
+};
+
+/// A malformed key stops the build: it must never silently mean "no key".
+const fn parse_key(hex: &[u8]) -> [u8; 32] {
+    const fn nibble(c: u8) -> u8 {
+        match c {
+            b'0'..=b'9' => c - b'0',
+            b'a'..=b'f' => c - b'a' + 10,
+            _ => panic!("VOID_PACKAGE_KEY must be lower-case hex"),
+        }
+    }
+    assert!(hex.len() == 64, "VOID_PACKAGE_KEY must be 64 hex digits");
+    let mut key = [0; 32];
+    let mut i = 0;
+    while i < 32 {
+        key[i] = nibble(hex[2 * i]) << 4 | nibble(hex[2 * i + 1]);
+        i += 1;
+    }
+    key
+}
+
+pub const fn checks_signatures() -> bool {
+    KEY.is_some()
+}
+
+/// The manifest of a whole package, if the package may run here: undamaged, for this
+/// processor and, when the kernel has a key, signed with it.
+pub fn verify(image: &[u8]) -> Result<Manifest> {
+    let m = Manifest::parse(image).ok_or(KernelError::NotExecutable)?;
+    let arch = if arch::ELF_CLASS64 {
+        package::ARCH_AARCH64
+    } else {
+        package::ARCH_ARMV7
+    };
+    let program = &image[HEADER..];
+    if m.arch != arch || program.len() != m.size as usize || sha256::digest(program) != m.sha256 {
+        return Err(KernelError::NotExecutable);
+    }
+    if let Some(key) = KEY {
+        let mut signature = [0; 64];
+        signature.copy_from_slice(&image[package::SIGNED..HEADER]);
+        if !ed25519::verify(&key, &image[..package::SIGNED], &signature) {
+            return Err(KernelError::Permission);
+        }
+    }
+    Ok(m)
+}
+
+fn read_file(path: &[u8], limit: usize) -> Result<Vec<u8>> {
+    let fs = storage::fs();
+    let file = fs.lookup(path)?;
+    let size = fs.size(file)? as usize;
+    if size > limit {
+        return Err(KernelError::NotExecutable);
+    }
+    let mut data = Vec::new();
+    data.try_reserve_exact(size)
+        .map_err(|_| KernelError::NoMemory)?;
+    data.resize(size, 0);
+    if fs.read(file, 0, &mut data)? != size {
+        return Err(KernelError::Io);
+    }
+    Ok(data)
+}
+
+/// The version of the installed package at `path`, if there is one.
+fn installed_version(path: &[u8]) -> Result<Option<u32>> {
+    let fs = storage::fs();
+    let file = match fs.lookup(path) {
+        Ok(f) => f,
+        Err(nebula_fs::FsError::NotFound) => return Ok(None),
+        Err(e) => return Err(e.into()),
+    };
+    let mut header = [0; HEADER];
+    fs.read(file, 0, &mut header)?;
+    // A damaged one may be replaced by any version.
+    Ok(Manifest::parse(&header).map(|m| m.version))
+}
+
+fn installed_count() -> usize {
+    let fs = storage::fs();
+    let mut name = [0; NAME_MAX];
+    let mut count = 0;
+    let mut i = 0;
+    while let Ok(len) = fs.list(i, &mut name) {
+        if len == 0 {
+            break;
+        }
+        let n = &name[..len];
+        if n.starts_with(package::DIR.as_bytes()) && !n.ends_with(b".new") {
+            count += 1;
+        }
+        i += 1;
+    }
+    count
+}
+
+fn remove_if_there(path: &[u8]) -> Result<()> {
+    match storage::fs().remove(path) {
+        Ok(()) | Err(nebula_fs::FsError::NotFound) => Ok(()),
+        Err(e) => Err(e.into()),
+    }
+}
+
+/// Install, or update, from the package file at `from`.
+pub fn install(from: &[u8]) -> Result<()> {
+    let image = read_file(from, HEADER + package::MAX_PROGRAM)?;
+    let m = verify(&image)?;
+    elf::parse(
+        &image[HEADER..],
+        arch::ELF_CLASS64,
+        arch::ELF_MACHINE,
+        arch::USER_BASE,
+        arch::USER_HEAP,
+    )
+    .map_err(|_| KernelError::NotExecutable)?;
+
+    let path = format!("{}{}", package::DIR, m.name());
+    let new = format!("{path}.new");
+    let old = installed_version(path.as_bytes())?;
+    match old {
+        Some(v) if v > m.version => return Err(KernelError::Outdated),
+        None if installed_count() >= package::MAX_INSTALLED => return Err(KernelError::NoSpace),
+        _ => {}
+    }
+    // Written beside the old one first, so that running out of room loses nothing.
+    remove_if_there(new.as_bytes())?;
+    let fs = storage::fs();
+    let file = fs.create(new.as_bytes())?;
+    if !matches!(fs.write(file, 0, &image), Ok(n) if n == image.len()) {
+        remove_if_there(new.as_bytes())?;
+        return Err(KernelError::NoSpace);
+    }
+    remove_if_there(path.as_bytes())?;
+    fs.rename(new.as_bytes(), path.as_bytes())?;
+    fs.flush()?;
+    kprintln!("apps: installed {} version {}", m.name(), m.version);
+    Ok(())
+}
+
+/// Remove an installed package and the file it kept.
+pub fn uninstall(name: &[u8]) -> Result<()> {
+    let name = core::str::from_utf8(name).map_err(|_| KernelError::Invalid)?;
+    if !package::valid_name(name) {
+        return Err(KernelError::Invalid);
+    }
+    let fs = storage::fs();
+    fs.remove(format!("{}{name}", package::DIR).as_bytes())?;
+    remove_if_there(format!("{}{name}", package::DATA_DIR).as_bytes())?;
+    fs.flush()?;
+    kprintln!("apps: removed {name}");
+    Ok(())
+}

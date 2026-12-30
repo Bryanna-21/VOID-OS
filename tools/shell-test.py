@@ -139,7 +139,7 @@ def shell(c):
     run("run nothing", "nothing: not found")
     run("run sys/shell", "shell: no filesystem", "sys/shell: ended with 2")
     check("run starts programs without permissions", True)
-    run("test", "selftest: 51 passed, 0 failed", "sys/selftest: ended with 0")
+    run("test", "selftest: 52 passed, 0 failed", "sys/selftest: ended with 0")
     check("the user-space self-test passes from the shell", True)
     out = run("ps", "NAME", "init", "shell")
     check("ps lists the running programs", "launcher" not in out, out)

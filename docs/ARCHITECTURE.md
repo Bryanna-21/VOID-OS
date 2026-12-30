@@ -130,6 +130,11 @@ use PSCI. Running programs are not asked to save.
 The log is read, trimmed and rewritten by whoever adds to it, so two programs logging at
 the same instant can lose a line.
 
+## Packages
+
+`INSTALL` and `UNINSTALL` need the `SYSTEM` right. The format is in `kernel/src/package.rs`,
+shared with `libos` and `xtask`; the checks are in `kernel/src/apps.rs`. See `PACKAGES.md`.
+
 ## Errors and crashes
 
 A faulting program is stopped and the rest carries on. Kernel code returns errors instead

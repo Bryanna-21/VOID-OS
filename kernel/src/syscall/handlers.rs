@@ -1,5 +1,6 @@
 //! One function per system call. See `abi.rs` for the arguments of each.
 use super::Out;
+use crate::apps;
 use crate::arch;
 use crate::console;
 use crate::drivers::display;
@@ -107,6 +108,7 @@ pub fn sys_info(a: Args) -> Result<Out> {
         INFO_NCPU => cpu::cpus_online(),
         INFO_FREE_PAGES => mm::frames().free_frames(),
         INFO_RAM_MIB => crate::ram_mib(),
+        INFO_SIGNED_APPS => usize::from(apps::checks_signatures()),
         _ => return Err(KernelError::Invalid),
     })
 }
@@ -245,6 +247,20 @@ pub fn sys_power(a: Args) -> Result<Out> {
     }
     kprintln!("power: restarting");
     crate::restart()
+}
+
+pub fn sys_install(a: Args) -> Result<Out> {
+    cap(a[0], RIGHT_SYSTEM)?;
+    let mut namebuf = [0u8; NAME_MAX];
+    apps::install(name_arg(a[1], a[2], &mut namebuf)?)?;
+    value(0)
+}
+
+pub fn sys_uninstall(a: Args) -> Result<Out> {
+    cap(a[0], RIGHT_SYSTEM)?;
+    let mut namebuf = [0u8; NAME_MAX];
+    apps::uninstall(name_arg(a[1], a[2], &mut namebuf)?)?;
+    value(0)
 }
 
 pub fn sys_map(a: Args) -> Result<Out> {

@@ -14,7 +14,7 @@ third-party crates.
 | Filesystems | NebFS as root; FAT32 and ext2 volumes, also in GPT or MBR partitions, under `mnt/` |
 | Bootloader | A/B slots with automatic fallback, SHA-256 checks and optional Ed25519 signatures; see `docs/BOOTLOADER.md` |
 | Screen and touch | virtio display and tablet; see `docs/DISPLAY.md` |
-| Userspace | `init`, a serial recovery shell, a launcher, and About, Files, Calc, Paint, Notes, Clock, Settings and System, each its own process |
+| Userspace | `init`, a serial recovery shell, a launcher, and About, Files, Calc, Paint, Notes, Clock, Settings and System, plus installable packages (`docs/PACKAGES.md`), each its own process |
 | Drivers | PCIe, SD and UFS used by the kernel; touch, power, buses and others tested only in simulation, see `docs/ARCHITECTURE.md` |
 | Workflows | Checks and boot tests on every push, nightly matrix, tagged releases |
 

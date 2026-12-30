@@ -36,9 +36,11 @@ on physical hardware. Update this file with every batch.
 
 | Item | State | Notes |
 |---|---|---|
-| Capabilities: apps get only what they are handed | Done | Fixed in the launcher, not chosen by the user |
-| Package format, install, update, remove, signing, repository | Missing | Apps are built into the image |
-| SDK, developer documentation, debugging tools | Missing | `libos` is the start of an SDK |
+| Capabilities: apps get only what they are handed | Done | A package lists what it needs and the user accepts or cancels; permissions cannot be changed one by one |
+| Package format, install, update, remove | Done | `.vpk`, four at most; see `PACKAGES.md` |
+| Package signing | Partial | Enforced when the kernel is built with a key; off by default |
+| Repository, downloads, dependencies | Missing | Needs networking |
+| SDK, developer documentation, debugging tools | Partial | `libos`, `cargo xtask pack` and `PACKAGES.md`. Apps must be built inside this repository |
 
 ## Phase 3: networking
 

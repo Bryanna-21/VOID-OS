@@ -19,8 +19,8 @@ This is many months of work. It is delivered in batches, each tested before the 
 
 ## Next batches
 
-1. Packages: install an app without rebuilding the OS.
-2. Networking: virtio-net, IPv4, DHCP, DNS, TCP and UDP.
-3. Switching between apps, and a screen lock with a PIN.
+1. Networking: virtio-net, IPv4, DHCP, DNS, TCP and UDP.
+2. Switching between apps, and a screen lock with a PIN.
+3. HTTP and HTTPS, then downloading packages.
 
 A QEMU-only release is an experimental emulator system, not a phone OS.

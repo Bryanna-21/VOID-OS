@@ -1,16 +1,18 @@
-# Adding services, the process monitor, power control and setting the time
+# Adding app packages
 
-The zip holds every new and changed file since `nebula-kernel-0.2.0` at pull request #9.
+The zip holds every new and changed file since the `system` branch.
 
 ```sh
 cd /c/Users/bryan/Downloads &&
-git clone -c core.autocrlf=false -b nebula-kernel-0.2.0 https://github.com/Bryanna-21/VOID-OS.git void-os-system &&
-cd void-os-system &&
-git switch -c system &&
-unzip -oq ../void-os-system.zip &&
+git clone -c core.autocrlf=false -b system https://github.com/Bryanna-21/VOID-OS.git void-os-packages &&
+cd void-os-packages &&
+git switch -c packages &&
+unzip -oq ../void-os-packages.zip &&
 git add -A &&
-git commit -qm "Services and system log, process monitor, restart and power off, set date and time" &&
-git -c http.version=HTTP/1.1 push -u origin system
+git update-index --chmod=+x tools/package-test.py &&
+git commit -qm "App packages: install, update, remove and signature checks" &&
+git -c http.version=HTTP/1.1 push -u origin packages
 ```
 
-Then open a pull request from `system` into `nebula-kernel-0.2.0`.
+Merge `system` into `nebula-kernel-0.2.0` first if you have not, then open a pull request
+from `packages`.

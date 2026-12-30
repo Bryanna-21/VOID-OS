@@ -30,8 +30,8 @@ WHITE = (0xF0, 0xF4, 0xFF)
 # The same geometry as the programs in userspace/.
 TOP, BOTTOM = 44, 72
 BODY = H - TOP - BOTTOM
-ABOUT, FILES, CALC, PAINT, NOTES, CLOCK, SETTINGS, SYSTEM = range(8)
-NAMES = ["ABOUT", "FILES", "CALC", "PAINT", "NOTES", "CLOCK", "SETTINGS", "SYSTEM"]
+ABOUT, FILES, CALC, PAINT, NOTES, CLOCK, SETTINGS, SYSTEM, DICE = range(9)
+NAMES = ["ABOUT", "FILES", "CALC", "PAINT", "NOTES", "CLOCK", "SETTINGS", "SYSTEM", "DICE"]
 
 
 def icon(i):
@@ -576,9 +576,25 @@ def time_button(i):
     return (20, TOP + 214 + (i - 6) * 62, W - 40, 52)
 
 
+PROGRAMS, APPS, LOG = range(3)
+
+
 def system_tab(i):
-    w = (W - 60) // 2
+    w = (W - 80) // 3
     return (20 + i * (w + 20), TOP + 6, w, 40)
+
+
+def entry_button(i):
+    return (20, TOP + 60 + i * 52, W - 40, 46)
+
+
+def answer_button(i):
+    w = (W - 60) // 2
+    return (20 + i * (w + 20), TOP + 290, w, 52)
+
+
+# The die's button, and the middle of the die.
+ROLL = (20, TOP + 320, W - 40, 56)
 
 
 def power_button(i):
@@ -598,7 +614,7 @@ def system_app(arch, work, shots):
         m.until("no home screen", home_shown)
         t.open(SYSTEM)
         t.check("SYSTEM lists the running programs", m.screen(), "system.png")
-        m.tap(system_tab(1))
+        m.tap(system_tab(LOG))
         m.wait_line("system: showing the log")
         t.check("SYSTEM shows the log", m.screen(), "system-log.png")
         m.tap(power_button(0))
@@ -617,6 +633,61 @@ def system_app(arch, work, shots):
         m.wait_line("power: off")
         m.process.wait(timeout=PATIENCE)
         t.check("two taps turn the machine off")
+        t.healthy()
+    finally:
+        m.close()
+
+
+def packages_app(arch, work, shots):
+    """Install the sample app from the screen, use it, and remove it again."""
+    disk = os.path.join(work, "packages.img")
+    with open(disk, "wb") as f:
+        f.truncate(16 << 20)
+    m = Machine(arch, work, disk)
+    try:
+        t = Suite(m, shots)
+        m.wait_line("launcher: ready")
+        m.until("no home screen", home_shown)
+        t.open(SYSTEM)
+        m.tap(system_tab(APPS))
+        m.wait_line("system: showing apps")
+        t.check("SYSTEM offers the sample package", m.screen(), "apps.png")
+        m.tap(entry_button(0))
+        time.sleep(1)
+        t.check("it asks before installing", m.screen(), "install.png")
+        m.tap(answer_button(1))
+        time.sleep(1)
+        if "system: install" in m.serial():
+            raise Failure("CANCEL installed it")
+        m.tap(entry_button(0))
+        m.tap(answer_button(0))
+        m.wait_line("system: install dice: done")
+        t.check("the app is installed from the screen", m.screen(), "installed.png")
+        t.leave(SYSTEM)
+        t.check("its icon is on the home screen", m.screen(), "home-dice.png")
+        t.open(DICE)
+        m.tap(ROLL)
+        m.wait_line("(roll 1)")
+        m.tap(ROLL)
+        m.wait_line("(roll 2)")
+        t.check("the installed app runs", m.screen(), "dice.png")
+        t.leave(DICE)
+        t.open(DICE)
+        m.wait_line("dice: 2 rolls so far")
+        t.check("it keeps its own file")
+        t.leave(DICE)
+        t.open(SYSTEM)
+        m.tap(system_tab(APPS))
+        m.tap(entry_button(0))
+        m.tap(answer_button(0))
+        m.wait_line("system: remove dice: done")
+        t.leave(SYSTEM)
+        before = m.serial().count("launcher: started ")
+        m.tap(icon(DICE))
+        time.sleep(1)
+        if m.serial().count("launcher: started ") != before:
+            raise Failure("the removed app still has an icon")
+        t.check("removing it takes the icon away")
         t.healthy()
     finally:
         m.close()
@@ -755,6 +826,7 @@ def main():
             file_manager(a.arch, work, a.shots)
             clock_and_settings(a.arch, work, a.shots)
             system_app(a.arch, work, a.shots)
+            packages_app(a.arch, work, a.shots)
             m = None
             kernel_screens(a.arch, work, a.shots)
         except Failure as e:

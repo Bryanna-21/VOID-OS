@@ -24,6 +24,8 @@ pub enum KernelError {
     /// Nobody can ever complete the operation.
     Peer,
     Io,
+    /// A newer version is already installed.
+    Outdated,
     /// A device or boot step failed; the text says which.
     Device(&'static str),
 }
@@ -45,6 +47,7 @@ impl KernelError {
             KernelError::NotExecutable => E_EXEC,
             KernelError::Peer => E_PEER,
             KernelError::Io | KernelError::Device(_) => E_IO,
+            KernelError::Outdated => E_OUTDATED,
         }
     }
 }
@@ -63,6 +66,7 @@ impl fmt::Display for KernelError {
             KernelError::NotExecutable => "not a program",
             KernelError::Peer => "no peer",
             KernelError::Io => "input/output error",
+            KernelError::Outdated => "a newer version is installed",
             KernelError::Device(what) => what,
         })
     }

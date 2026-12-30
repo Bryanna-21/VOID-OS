@@ -18,6 +18,8 @@ macro_rules! kprintln {
 }
 
 #[cfg(target_os = "none")]
+mod apps;
+#[cfg(target_os = "none")]
 mod arch;
 #[cfg(target_os = "none")]
 mod console;
@@ -74,6 +76,12 @@ mod init {
     static PROGRAMS: [(&[u8], &[u8]); 13] = programs!(
         "init", "shell", "launcher", "selftest", "probe", "about", "files", "calc", "paint",
         "notes", "clock", "settings", "system"
+    );
+
+    /// A package shipped with the system, to be installed by hand.
+    static SAMPLE: (&[u8], &[u8]) = (
+        b"sys/samples/dice.vpk",
+        include_bytes!(concat!(env!("OUT_DIR"), "/dice.vpk")),
     );
 
     static RAM_MIB: AtomicUsize = AtomicUsize::new(0);
@@ -332,6 +340,7 @@ mod init {
         for (name, data) in PROGRAMS {
             install(name, data);
         }
+        install(SAMPLE.0, SAMPLE.1);
 
         match test {
             Some(entry) => {

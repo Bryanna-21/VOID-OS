@@ -211,6 +211,14 @@ fn system(t: &mut Tally) {
     );
 }
 
+fn installing(t: &mut Tally) {
+    t.check(
+        "without the system right no app can be installed or removed",
+        install(BOOT_HANDLE, "sys/samples/dice.vpk") == E_PERM
+            && uninstall(BOOT_HANDLE, "dice") == E_PERM,
+    );
+}
+
 fn killing(t: &mut Tally) {
     let killed = STATUS_KILLED as isize;
     let free = info(INFO_FREE_PAGES);
@@ -297,6 +305,7 @@ fn run_tests() -> usize {
     killing(&mut t);
     clock(&mut t);
     system(&mut t);
+    installing(&mut t);
     renaming(&mut t);
     ipc(&mut t);
     println!("selftest: {} passed, {} failed", t.0, t.1);

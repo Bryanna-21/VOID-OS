@@ -23,6 +23,10 @@ fn main() {
         fs::copy(&from, format!("{out}/{name}.elf"))
             .unwrap_or_else(|e| panic!("{from}: {e}; build with ./build.sh"));
     }
+    let sample = format!("{dir}/../dist/{arch}/user/dice.vpk");
+    println!("cargo:rerun-if-changed={sample}");
+    fs::copy(&sample, format!("{out}/dice.vpk"))
+        .unwrap_or_else(|e| panic!("{sample}: {e}; build with ./build.sh"));
     println!("cargo:rustc-link-arg-bins=-T{dir}/{ld}");
     println!("cargo:rustc-link-arg-bins=--gc-sections");
     println!("cargo:rustc-link-arg-bins=--build-id=none");

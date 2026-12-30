@@ -49,8 +49,8 @@ fn openssl(args: &[&OsStr]) -> Result<Vec<u8>> {
     Ok(out.stdout)
 }
 
-/// Sign with openssl, then check the result with the loader's own code.
-fn sign(key: &Path, message: &[u8]) -> Result<[u8; 64]> {
+/// The public half of an Ed25519 private key.
+pub fn public_key(key: &Path) -> Result<[u8; 32]> {
     let word = OsStr::new;
     let der = openssl(&[
         word("pkey"),
@@ -60,11 +60,15 @@ fn sign(key: &Path, message: &[u8]) -> Result<[u8; 64]> {
         word("-outform"),
         word("DER"),
     ])?;
-    let public: [u8; 32] = der
-        .strip_prefix(&DER_PREFIX)
+    der.strip_prefix(&DER_PREFIX)
         .and_then(|k| k.try_into().ok())
-        .ok_or(format!("{}: not an Ed25519 private key", key.display()))?;
+        .ok_or(format!("{}: not an Ed25519 private key", key.display()))
+}
 
+/// Sign with openssl, then check the result with the loader's own code.
+pub fn sign(key: &Path, message: &[u8]) -> Result<[u8; 64]> {
+    let word = OsStr::new;
+    let public = public_key(key)?;
     let file = std::env::temp_dir().join(format!("nebula-sign-{}", std::process::id()));
     std::fs::write(&file, message).map_err(|e| e.to_string())?;
     let signed = openssl(&[

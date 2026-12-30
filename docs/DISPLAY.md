@@ -32,7 +32,7 @@ A frozen app that is closed this way saves nothing.
 | Notes | `notes.rs` | three files, `home/note`, `home/note2`, `home/note3`; up to 2000 characters each |
 | Clock | `clock.rs` | nothing |
 | Settings | `settings.rs` | the settings file |
-| System | `system.rs` | the list of running programs, the system log (read only), restart and power off |
+| System | `system.rs` | running programs, the system log (read only), installing and removing apps, reading all files to find packages, restart and power off |
 
 The keyboard starts in small letters. SHIFT once gives one capital or sign, twice locks
 (CAPS), and a third tap turns it off. A long note and a long file list scroll when dragged.
@@ -55,7 +55,7 @@ three because a program receives at most four handles when it starts.
 ## System and Settings
 
 SYSTEM shows each program's memory and processor time, and the newest lines of
-`home/system.log`. RESTART and POWER OFF need a second tap. The shell has `ps`, `reboot`
+`home/system.log`. Its APPS page installs and removes packages (see `PACKAGES.md`). RESTART and POWER OFF need a second tap. The shell has `ps`, `reboot`
 and `poweroff`.
 
 SET DATE AND TIME, in Settings, moves the clock by days, hours and minutes. The machine's
@@ -69,7 +69,8 @@ USE DEVICE CLOCK removes it. A machine with no clock cannot have its time set.
 3. Add it to `APPS` in `userspace/launcher/src/main.rs` with the permissions it needs.
 4. Add a test to `tools/ui-test.py`.
 
-Apps are built into the kernel image. Installing one without rebuilding is not possible yet.
+These are the built-in apps. To add one without rebuilding the kernel, make it a package
+instead: see `PACKAGES.md`.
 
 ## Parts
 

@@ -13,7 +13,7 @@ pub struct Entry {
     pub user_only: bool,
 }
 
-const COUNT: usize = SYS_POWER + 1;
+const COUNT: usize = SYS_UNINSTALL + 1;
 
 static TABLE: [Option<Entry>; COUNT] = {
     const fn any(handler: Handler) -> Option<Entry> {
@@ -60,6 +60,8 @@ static TABLE: [Option<Entry>; COUNT] = {
     t[SYS_RENAME] = user(sys_rename);
     t[SYS_PROCESS] = user(sys_process);
     t[SYS_POWER] = user(sys_power);
+    t[SYS_INSTALL] = user(sys_install);
+    t[SYS_UNINSTALL] = user(sys_uninstall);
     t
 };
 

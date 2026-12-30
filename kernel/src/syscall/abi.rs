@@ -56,6 +56,10 @@ pub const PROCESS_NAME: usize = 16;
 pub const PROCESS_WAITING: u32 = 0;
 pub const PROCESS_READY: u32 = 1;
 pub const PROCESS_RUNNING: u32 = 2;
+/// handle, path, len: install or update the package in that file. Needs RIGHT_SYSTEM.
+pub const SYS_INSTALL: usize = 32;
+/// handle, name, len: remove an installed package. Needs RIGHT_SYSTEM.
+pub const SYS_UNINSTALL: usize = 33;
 /// The system's own programs live here. No program may change anything under it.
 pub const SYSTEM_DIR: &[u8] = b"sys/";
 /// The furthest time zones from UTC, in minutes.
@@ -75,6 +79,7 @@ pub const E_AGAIN: isize = -8;
 pub const E_EXEC: isize = -9; // not a loadable program
 pub const E_PEER: isize = -10; // nobody can ever complete the operation
 pub const E_IO: isize = -11;
+pub const E_OUTDATED: isize = -12; // a newer version is installed
 
 pub const RIGHT_READ: u32 = 1; // receive / read
 pub const RIGHT_WRITE: u32 = 2; // send / write / remove
@@ -105,3 +110,5 @@ pub const INFO_CPU: usize = 1;
 pub const INFO_NCPU: usize = 2;
 pub const INFO_FREE_PAGES: usize = 3;
 pub const INFO_RAM_MIB: usize = 4;
+/// 1 if this kernel only installs packages signed with its key.
+pub const INFO_SIGNED_APPS: usize = 5;

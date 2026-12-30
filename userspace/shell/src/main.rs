@@ -1,12 +1,14 @@
 //! A minimal recovery and diagnostic shell on the serial console.
 #![cfg_attr(target_os = "none", no_std, no_main)]
 use libos::io::{self, LineEditor, describe, word};
+use libos::package;
+use libos::packages;
 use libos::*;
 
 const FS: usize = BOOT_HANDLE;
 const ALL: u32 = RIGHT_READ | RIGHT_WRITE | RIGHT_GRANT;
 
-const HELP: [&str; 16] = [
+const HELP: [&str; 17] = [
     "help              this list",
     "ls                list files",
     "cat NAME          show a file",
@@ -18,6 +20,7 @@ const HELP: [&str; 16] = [
     "run NAME          run a program that needs no permissions",
     "info | mem | uptime   about this machine",
     "ps                list running programs",
+    "pkg [install FILE | remove NAME]   list, install or remove apps",
     "reboot            restart the machine",
     "poweroff          turn the machine off",
     "exit              end this shell; a new one starts",
@@ -65,6 +68,34 @@ fn ps() {
                 break;
             }
         }
+    }
+}
+
+/// The installed apps, or `install FILE` and `remove NAME`.
+fn pkg(action: &str, target: &str) {
+    let (done, result) = match action {
+        "" => {
+            packages::each_file(FS, |path| {
+                if !path.starts_with(package::DIR) || path.ends_with(".new") {
+                    return;
+                }
+                if let Some(m) = packages::manifest(FS, path) {
+                    println!("{:<16} version {}", m.name(), m.version);
+                }
+            });
+            return;
+        }
+        "install" if !target.is_empty() => ("installed", install(FS, target)),
+        "remove" if !target.is_empty() => ("removed", uninstall(FS, target)),
+        _ => {
+            println!("usage: pkg | pkg install FILE | pkg remove NAME");
+            return;
+        }
+    };
+    if result == 0 {
+        println!("{done}");
+    } else {
+        println!("pkg {action}: {}", describe(result));
     }
 }
 
@@ -138,6 +169,7 @@ fn command(line: &str) {
         }
         ("test", _) => run("sys/selftest", FS, ALL),
         ("ps", _) => ps(),
+        ("pkg", _) => pkg(name, text),
         ("exit", _) => exit(0),
         ("reboot", _) => report("reboot", Err(power(FS, POWER_RESTART))),
         ("poweroff", _) => report("poweroff", Err(power(FS, POWER_OFF))),

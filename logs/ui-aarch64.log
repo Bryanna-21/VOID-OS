@@ -41,6 +41,13 @@ PASS SYSTEM shows the log
 PASS one tap does not restart
 PASS two taps restart the machine
 PASS two taps turn the machine off
+PASS SYSTEM offers the sample package
+PASS it asks before installing
+PASS the app is installed from the screen
+PASS its icon is on the home screen
+PASS the installed app runs
+PASS it keeps its own file
+PASS removing it takes the icon away
 PASS the boot log is shown on the screen
 PASS a fatal error is shown on the screen
 ui tests (aarch64): all passed

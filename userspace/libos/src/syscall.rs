@@ -125,6 +125,22 @@ pub fn process(handle: usize, index: usize) -> Result<Process, isize> {
     })
 }
 
+/// Install or update the package in the file `path`. `handle` must carry `RIGHT_SYSTEM`.
+pub fn install(handle: usize, path: &str) -> isize {
+    call(
+        SYS_INSTALL,
+        [handle, path.as_ptr() as usize, path.len(), 0, 0],
+    )
+}
+
+/// Remove an installed package and its data. `handle` must carry `RIGHT_SYSTEM`.
+pub fn uninstall(handle: usize, name: &str) -> isize {
+    call(
+        SYS_UNINSTALL,
+        [handle, name.as_ptr() as usize, name.len(), 0, 0],
+    )
+}
+
 /// Turn off or restart (`POWER_*`). Returns only if that was refused.
 pub fn power(handle: usize, what: usize) -> isize {
     call(SYS_POWER, [handle, what, 0, 0, 0])
