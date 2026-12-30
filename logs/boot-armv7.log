@@ -73,6 +73,9 @@ boot count: 1
 [ ok ] user: killing frees all the memory
 [ ok ] user: the clock gives a time after 2025
 [ ok ] user: only the display's holder sets the clock style
+[ ok ] user: without the system right there is no process list
+[ ok ] user: without the system right there is no restart or power off
+[ ok ] user: without the system right no app can be installed or removed
 [ ok ] user: a file can be renamed
 [ ok ] user: an open handle follows the file
 [ ok ] user: a copy never replaces a file
@@ -82,7 +85,7 @@ boot count: 1
 [ ok ] user: server exits cleanly
 [ ok ] user: receive with no possible sender fails
 [ ok ] user: a transferred handle cannot gain rights
-selftest: 49 passed, 0 failed
+selftest: 52 passed, 0 failed
 [ ok ] the user-space tests succeed
 selftest: pid 7177, 4 cpu(s), 1024 MiB RAM
 [ ok ] user: map 64 pages
@@ -126,6 +129,9 @@ boot count: 2
 [ ok ] user: killing frees all the memory
 [ ok ] user: the clock gives a time after 2025
 [ ok ] user: only the display's holder sets the clock style
+[ ok ] user: without the system right there is no process list
+[ ok ] user: without the system right there is no restart or power off
+[ ok ] user: without the system right no app can be installed or removed
 [ ok ] user: a file can be renamed
 [ ok ] user: an open handle follows the file
 [ ok ] user: a copy never replaces a file
@@ -135,7 +141,7 @@ boot count: 2
 [ ok ] user: server exits cleanly
 [ ok ] user: receive with no possible sender fails
 [ ok ] user: a transferred handle cannot gain rights
-selftest: 49 passed, 0 failed
+selftest: 52 passed, 0 failed
 [ ok ] they succeed a second time
 [ ok ] processes, pages and tables are all reclaimed
 [ ok ] filesystem still has space

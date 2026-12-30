@@ -185,6 +185,7 @@ pub fn describe(error: isize) -> &'static str {
         E_EXEC => "not a program",
         E_PEER => "no peer",
         E_IO => "input/output error",
+        E_OUTDATED => "a newer version is installed",
         _ => "unknown error",
     }
 }

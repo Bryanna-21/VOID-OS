@@ -10,6 +10,9 @@ mod bootfmt;
 mod ed25519;
 mod image;
 mod package;
+#[allow(dead_code)]
+#[path = "../../../kernel/src/package.rs"]
+mod package_format;
 #[path = "../../../kernel/src/sha256.rs"]
 mod sha256;
 #[allow(dead_code)]
@@ -28,6 +31,10 @@ const USAGE: &str = "usage: cargo xtask <command>
   qemu ARCH [shell|gui] [QEMU ARGS]  boot in QEMU; without a mode, run the self-test
   mkimg ARCH [--out FILE] [--key PEM]   boot disk with the built kernel in slot A
   package-zip [--out FILE] [--key PEM]  kernels, bootloaders and boot disks in one zip
+  pack ARCH ELF OUT NAME LABEL VERSION [data] [files] [--key PEM]  make an app package
+  appkey PEM                         the value of VOID_PACKAGE_KEY for a signing key
+Environment for build: VOID_PACKAGE_KEY=hex makes the kernel install only signed packages;
+VOID_SIGNING_KEY=PEM signs the sample package.
 Environment for qemu: CPUS=4 MEM=1G DISK=path. ARCH is aarch64 or armv7.";
 
 pub type Result<T> = std::result::Result<T, String>;
@@ -87,6 +94,10 @@ pub fn read(path: &Path) -> Result<Vec<u8>> {
     std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))
 }
 
+pub fn write(path: &Path, data: &[u8]) -> Result<()> {
+    std::fs::write(path, data).map_err(|e| format!("{}: {e}", path.display()))
+}
+
 /// A file the build makes, with a hint if it is not there.
 pub fn built(arch: Arch, name: &str) -> Result<Vec<u8>> {
     let path = root().join("dist").join(arch.name()).join(name);
@@ -133,9 +144,9 @@ fn bare(command: &mut Command, arch: Arch, std: &str) {
 
 // ---- build ------------------------------------------------------------------------
 
-const PROGRAMS: [&str; 12] = [
+const PROGRAMS: [&str; 13] = [
     "init", "shell", "launcher", "selftest", "probe", "about", "files", "calc", "paint", "notes",
-    "clock", "settings",
+    "clock", "settings", "system",
 ];
 
 fn objcopy() -> Result<OsString> {
@@ -192,6 +203,25 @@ fn build(arch: Arch) -> Result<()> {
             .arg(dist.join("user").join(format!("{name}.elf"))))?;
     }
 
+    // The sample package: built like an app, but shipped to be installed.
+    run(Command::new(&objcopy)
+        .arg("--strip-all")
+        .arg(release.join("dice"))
+        .arg(dist.join("user/dice.elf")))?;
+    let key = env::var_os("VOID_SIGNING_KEY").filter(|k| !k.is_empty());
+    let sample = pack(
+        arch,
+        &read(&dist.join("user/dice.elf"))?,
+        &Package {
+            name: "dice",
+            label: "DICE",
+            version: 1,
+            permissions: package_format::PERM_DATA,
+        },
+        key.as_ref().map(Path::new),
+    )?;
+    write(&dist.join("user/dice.vpk"), &sample)?;
+
     // 2. The kernel.
     let mut c = cargo(&[
         "build",
@@ -241,6 +271,78 @@ fn build(arch: Arch) -> Result<()> {
         arch.name(),
         arch.kernel()
     );
+    Ok(())
+}
+
+// ---- application packages ----------------------------------------------------------
+struct Package<'a> {
+    name: &'a str,
+    label: &'a str,
+    version: u32,
+    permissions: u32,
+}
+
+/// A colour that stays the same for a name, for the icon.
+fn colour(name: &str) -> u32 {
+    let hash = sha256::digest(name.as_bytes());
+    let part = |b: u8| u32::from(b / 2 + 40);
+    part(hash[0]) << 16 | part(hash[1]) << 8 | part(hash[2])
+}
+
+fn pack(arch: Arch, program: &[u8], p: &Package, key: Option<&Path>) -> Result<Vec<u8>> {
+    let code = match arch {
+        Arch::Aarch64 => package_format::ARCH_AARCH64,
+        Arch::Armv7 => package_format::ARCH_ARMV7,
+    };
+    let manifest = package_format::Manifest::new(
+        code,
+        p.name,
+        p.label,
+        p.version,
+        p.permissions,
+        colour(p.name),
+        program.len(),
+        sha256::digest(program),
+    )
+    .ok_or("name: a-z 0-9 - (15 at most); label: A-Z 0-9 (11 at most); version from 1")?;
+    let mut out = manifest.encode().to_vec();
+    if let Some(key) = key {
+        let signature = image::sign(key, &out[..package_format::SIGNED])?;
+        out[package_format::SIGNED..].copy_from_slice(&signature);
+    }
+    out.extend_from_slice(program);
+    Ok(out)
+}
+
+fn pack_command(args: &[String]) -> Result<()> {
+    let [arch, elf, out, name, label, version, rest @ ..] = args else {
+        return Err(USAGE.into());
+    };
+    let mut permissions = 0;
+    let mut key = None;
+    let mut rest = rest.iter();
+    while let Some(a) = rest.next() {
+        match a.as_str() {
+            "data" => permissions |= package_format::PERM_DATA,
+            "files" => permissions |= package_format::PERM_FILES,
+            "--key" => key = Some(PathBuf::from(rest.next().ok_or("--key needs a value")?)),
+            _ => return Err(format!("unknown option {a:?}")),
+        }
+    }
+    let package = Package {
+        name,
+        label,
+        version: version.parse().map_err(|_| "the version is a number")?,
+        permissions,
+    };
+    let data = pack(
+        Arch::parse(arch)?,
+        &read(Path::new(elf))?,
+        &package,
+        key.as_deref(),
+    )?;
+    write(Path::new(out), &data)?;
+    println!("wrote {out}");
     Ok(())
 }
 
@@ -507,6 +609,12 @@ fn dispatch(args: &[String]) -> Result<()> {
             let out = out.unwrap_or_else(|| root().join("dist").join("nebula.zip"));
             package::write(&out, key.as_deref())?;
             println!("wrote {}", out.display());
+            Ok(())
+        }
+        ("pack", more) => pack_command(more),
+        ("appkey", [pem]) => {
+            let key = image::public_key(Path::new(pem))?;
+            println!("{}", key.map(|b| format!("{b:02x}")).concat());
             Ok(())
         }
         _ => Err(USAGE.into()),

@@ -1,5 +1,6 @@
 //! One function per system call. See `abi.rs` for the arguments of each.
 use super::Out;
+use crate::apps;
 use crate::arch;
 use crate::console;
 use crate::drivers::display;
@@ -7,6 +8,7 @@ use crate::drivers::rtc;
 use crate::fs::storage;
 use crate::loader;
 use crate::mm::{self, vmm};
+use crate::poweroff;
 use crate::sched::{self, Process, Wait, cpu};
 use alloc::vec;
 use core::sync::atomic::{AtomicI32, AtomicU32, Ordering::SeqCst};
@@ -16,6 +18,7 @@ use nebula_core::error::{KernelError, Result};
 use nebula_core::frame::PAGE;
 use nebula_core::ipc::Message;
 use nebula_core::pt::Kind;
+use nebula_core::sched::{MAX_THREADS, State};
 use nebula_fs::File;
 
 type Args = [usize; 5];
@@ -105,6 +108,7 @@ pub fn sys_info(a: Args) -> Result<Out> {
         INFO_NCPU => cpu::cpus_online(),
         INFO_FREE_PAGES => mm::frames().free_frames(),
         INFO_RAM_MIB => crate::ram_mib(),
+        INFO_SIGNED_APPS => usize::from(apps::checks_signatures()),
         _ => return Err(KernelError::Invalid),
     })
 }
@@ -197,7 +201,65 @@ pub fn sys_set_clock(a: Args) -> Result<Out> {
         return Err(KernelError::Invalid);
     }
     ZONE.store(zone, SeqCst);
+    rtc::set_shift(a[3] as i32);
     HOURS.store(hours as u32, SeqCst);
+    value(0)
+}
+
+// ---- the system -------------------------------------------------------------------
+pub fn sys_process(a: Args) -> Result<Out> {
+    cap(a[0], RIGHT_SYSTEM)?;
+    let (id, p) = (0..MAX_THREADS)
+        .filter_map(|id| sched::slot(id).as_deref().map(|p| (id, p)))
+        .nth(a[1])
+        .ok_or(KernelError::NotFound)?;
+    let thread = &sched::scheduler().threads[id];
+    let state = match thread.state {
+        State::Running => PROCESS_RUNNING,
+        State::Ready => PROCESS_READY,
+        _ => PROCESS_WAITING,
+    };
+    let words = [
+        p.pid as u32,
+        p.parent as u32,
+        p.pages as u32,
+        thread.ran_ticks.min(u64::from(u32::MAX)) as u32,
+        state,
+    ];
+    let mut out = [0u8; PROCESS_BYTES];
+    for (i, w) in words.iter().enumerate() {
+        out[i * 4..i * 4 + 4].copy_from_slice(&w.to_le_bytes());
+    }
+    out[20..].copy_from_slice(&p.name);
+    vmm::copy_out(a[2] as u64, &out)?;
+    value(0)
+}
+
+pub fn sys_power(a: Args) -> Result<Out> {
+    cap(a[0], RIGHT_SYSTEM)?;
+    if a[1] != POWER_OFF && a[1] != POWER_RESTART {
+        return Err(KernelError::Invalid);
+    }
+    storage::fs().flush()?;
+    if a[1] == POWER_OFF {
+        kprintln!("power: off");
+        poweroff()
+    }
+    kprintln!("power: restarting");
+    crate::restart()
+}
+
+pub fn sys_install(a: Args) -> Result<Out> {
+    cap(a[0], RIGHT_SYSTEM)?;
+    let mut namebuf = [0u8; NAME_MAX];
+    apps::install(name_arg(a[1], a[2], &mut namebuf)?)?;
+    value(0)
+}
+
+pub fn sys_uninstall(a: Args) -> Result<Out> {
+    cap(a[0], RIGHT_SYSTEM)?;
+    let mut namebuf = [0u8; NAME_MAX];
+    apps::uninstall(name_arg(a[1], a[2], &mut namebuf)?)?;
     value(0)
 }
 

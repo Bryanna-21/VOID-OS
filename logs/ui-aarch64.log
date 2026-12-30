@@ -1,5 +1,5 @@
 PASS the kernel found the screen and touch input
-PASS home screen shows seven apps
+PASS home screen shows eight apps
 PASS ABOUT runs as its own process
 PASS FILES lists the files
 PASS the calculator computes 12*34
@@ -33,7 +33,21 @@ PASS CLOCK shows the date and time in Nairobi
 PASS the calendar moves to the next month
 PASS SETTINGS changes the time zone and clock style
 PASS the new time zone applies to other apps
+PASS SETTINGS sets the date and time by hand
+PASS other apps show the time that was set
 PASS settings survive a reboot
+PASS SYSTEM lists the running programs
+PASS SYSTEM shows the log
+PASS one tap does not restart
+PASS two taps restart the machine
+PASS two taps turn the machine off
+PASS SYSTEM offers the sample package
+PASS it asks before installing
+PASS the app is installed from the screen
+PASS its icon is on the home screen
+PASS the installed app runs
+PASS it keeps its own file
+PASS removing it takes the icon away
 PASS the boot log is shown on the screen
 PASS a fatal error is shown on the screen
 ui tests (aarch64): all passed

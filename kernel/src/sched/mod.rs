@@ -5,7 +5,7 @@ pub mod sync;
 
 use crate::arch::{self, Frame};
 use alloc::boxed::Box;
-use nebula_core::abi::SYS_EXIT;
+use nebula_core::abi::{PROCESS_NAME, SYS_EXIT};
 use nebula_core::cap::{Cap, Table};
 use nebula_core::error::Result;
 use nebula_core::ipc::Endpoints;
@@ -22,6 +22,8 @@ pub struct Process {
     pub next: u64,
     /// Set by `kill`: the process ends before it runs again.
     pub doomed: bool,
+    /// The program's file name, for the process list.
+    pub name: [u8; PROCESS_NAME],
 }
 
 impl Process {
@@ -35,6 +37,7 @@ impl Process {
             pages: 0,
             next: arch::USER_HEAP,
             doomed: false,
+            name: [0; PROCESS_NAME],
         })
     }
 }

@@ -14,6 +14,10 @@ pub mod calc;
 pub mod calendar;
 pub mod edit;
 pub mod io;
+pub mod log;
+#[path = "../../../kernel/src/package.rs"]
+pub mod package;
+pub mod packages;
 pub mod settings;
 pub mod syscall;
 pub mod ui;

@@ -139,10 +139,53 @@ def shell(c):
     run("run nothing", "nothing: not found")
     run("run sys/shell", "shell: no filesystem", "sys/shell: ended with 2")
     check("run starts programs without permissions", True)
-    run("test", "selftest: 49 passed, 0 failed", "sys/selftest: ended with 0")
+    run("test", "selftest: 52 passed, 0 failed", "sys/selftest: ended with 0")
     check("the user-space self-test passes from the shell", True)
+    out = run("ps", "NAME", "init", "shell")
+    check("ps lists the running programs", "launcher" not in out, out)
+    c.type("exit\r")
+    c.expect("init: shell stopped with 0, starting it again")
+    c.expect("shell: recovery shell ready")
+    c.expect("> ")
+    check("init starts a shell that ended again", True)
+    run("cat home/system.log", "system started", "shell stopped with 0")
+    check("the system log records it", True)
     bad = [w for w in ("PANIC", "FATAL", "[FAIL]") if w in c.log]
     check("no panics or failures", not bad, str(bad))
+
+
+def beside_the_launcher(arch, work):
+    """The shell is watched while the launcher runs, and the machine can restart."""
+    disk = os.path.join(work, "power.img")
+    with open(disk, "wb") as f:
+        f.truncate(16 << 20)
+    c = Console(arch, work, [
+        "-device", "virtio-gpu-device,xres=480,yres=800", "-device", "virtio-tablet-device",
+        "-drive", f"file={disk},format=raw,if=none,id=d0",
+        "-device", "virtio-blk-device,drive=d0", "-rtc", "base=2027-03-05T21:30:00"])
+    try:
+        c.expect("launcher: ready")
+        c.type("cat home/system.log\r")
+        # The emulator's clock is UTC and the default zone UTC+3.
+        c.expect("03-06 00:3")
+        check("the log is dated in local time", True)
+        c.type("exit\r")
+        c.expect("init: shell stopped with 0, starting it again")
+        c.expect("shell: recovery shell ready")
+        check("a shell that ends is started again while the launcher runs", True)
+        c.type("write home/kept still here\r")
+        c.type("reboot\r")
+        c.expect("power: restarting")
+        c.expect("shell: recovery shell ready")
+        c.type("cat home/kept\r")
+        c.expect("\nstill here")
+        check("reboot restarts the machine and keeps the files", True)
+        c.type("poweroff\r")
+        c.expect("power: off")
+        c.process.wait(timeout=PATIENCE)
+        check("poweroff turns the machine off", True)
+    finally:
+        c.close()
 
 
 def main():
@@ -156,6 +199,8 @@ def main():
             c = Console(a.arch, work)
             shell(c)
             c.close()
+            c = None
+            beside_the_launcher(a.arch, work)
             # A screen too small for the launcher: it keeps stopping, and the shell stays.
             c = Console(a.arch, work, [
                 "-device", "virtio-gpu-device,xres=300,yres=400",

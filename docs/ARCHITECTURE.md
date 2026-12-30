@@ -117,6 +117,24 @@ time zone and clock style; `SET_CLOCK` changes those two and needs the launcher'
 the display. Ticks still measure how long things take, never the date. The launcher keeps
 the choices in `home/settings` and applies them at start and after each app.
 
+## Services, processes and power
+
+`init` watches the shell and the launcher together. One that stops is started again after a
+second, and abandoned after five stops; a minute of running clears the count.
+
+`PROCESS` (list running programs) and `POWER` (restart, power off) need a handle carrying
+`SYSTEM`. The kernel gives it to `init`, which passes it to the shell and the launcher; the
+launcher passes it only to the SYSTEM app. Restart and power off flush the disk first and
+use PSCI. Running programs are not asked to save.
+
+The log is read, trimmed and rewritten by whoever adds to it, so two programs logging at
+the same instant can lose a line.
+
+## Packages
+
+`INSTALL` and `UNINSTALL` need the `SYSTEM` right. The format is in `kernel/src/package.rs`,
+shared with `libos` and `xtask`; the checks are in `kernel/src/apps.rs`. See `PACKAGES.md`.
+
 ## Errors and crashes
 
 A faulting program is stopped and the rest carries on. Kernel code returns errors instead

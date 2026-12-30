@@ -35,12 +35,31 @@ pub const SYS_KILL: usize = 25;
 /// ptr(3 x u32): seconds since 1970 in UTC (0 if the machine has no clock), the time
 /// zone in minutes east of UTC (an `i32`), and the hour style, 12 or 24.
 pub const SYS_TIME: usize = 26;
-/// display, zone, style: how every program shows the time. Needs RIGHT_CONTROL.
+/// display, zone, style, shift: how every program shows the time, and the seconds by which
+/// the time set by hand differs from the machine's clock. Needs RIGHT_CONTROL.
 pub const SYS_SET_CLOCK: usize = 27;
 /// filesystem, name, length: make a directory (FAT32 and ext2 volumes).
 pub const SYS_MKDIR: usize = 28;
 /// filesystem, old name, length, new name, length: rename or move a file within a volume.
 pub const SYS_RENAME: usize = 29;
+/// handle, index, ptr(PROCESS_BYTES): describe the index-th running process (E_NOENT when
+/// there are no more). Needs RIGHT_SYSTEM.
+pub const SYS_PROCESS: usize = 30;
+/// handle, POWER_*: turn the machine off or restart it. Needs RIGHT_SYSTEM.
+pub const SYS_POWER: usize = 31;
+pub const POWER_OFF: usize = 0;
+pub const POWER_RESTART: usize = 1;
+/// What SYS_PROCESS writes: five little-endian `u32` (pid, parent pid, pages of memory,
+/// ticks of processor time, PROCESS_*) and a name padded with zeros.
+pub const PROCESS_BYTES: usize = 20 + PROCESS_NAME;
+pub const PROCESS_NAME: usize = 16;
+pub const PROCESS_WAITING: u32 = 0;
+pub const PROCESS_READY: u32 = 1;
+pub const PROCESS_RUNNING: u32 = 2;
+/// handle, path, len: install or update the package in that file. Needs RIGHT_SYSTEM.
+pub const SYS_INSTALL: usize = 32;
+/// handle, name, len: remove an installed package. Needs RIGHT_SYSTEM.
+pub const SYS_UNINSTALL: usize = 33;
 /// The system's own programs live here. No program may change anything under it.
 pub const SYSTEM_DIR: &[u8] = b"sys/";
 /// The furthest time zones from UTC, in minutes.
@@ -60,11 +79,13 @@ pub const E_AGAIN: isize = -8;
 pub const E_EXEC: isize = -9; // not a loadable program
 pub const E_PEER: isize = -10; // nobody can ever complete the operation
 pub const E_IO: isize = -11;
+pub const E_OUTDATED: isize = -12; // a newer version is installed
 
 pub const RIGHT_READ: u32 = 1; // receive / read
 pub const RIGHT_WRITE: u32 = 2; // send / write / remove
 pub const RIGHT_GRANT: u32 = 4; // may be passed to another process
 pub const RIGHT_CONTROL: u32 = 8; // display: close gesture, clock style
+pub const RIGHT_SYSTEM: u32 = 16; // see all processes, restart, power off
 pub const NO_HANDLE: usize = 0xffff;
 /// Every program started with the filesystem (init, or a child given it) holds it here.
 pub const BOOT_HANDLE: usize = 0;
@@ -89,3 +110,5 @@ pub const INFO_CPU: usize = 1;
 pub const INFO_NCPU: usize = 2;
 pub const INFO_FREE_PAGES: usize = 3;
 pub const INFO_RAM_MIB: usize = 4;
+/// 1 if this kernel only installs packages signed with its key.
+pub const INFO_SIGNED_APPS: usize = 5;

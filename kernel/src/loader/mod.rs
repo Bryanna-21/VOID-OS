@@ -1,4 +1,5 @@
 //! Turns a program stored on the filesystem into a running process.
+use crate::apps;
 use crate::arch;
 use crate::fs::storage;
 use crate::mm::vmm;
@@ -8,10 +9,12 @@ use nebula_core::cap::Cap;
 use nebula_core::elf;
 use nebula_core::error::{KernelError, Result};
 use nebula_core::frame::PAGE;
+use nebula_core::package::{HEADER, MAGIC};
 use nebula_core::pt::Kind;
 
 const USTACK_PAGES: u64 = 4;
 const MAX_PROGRAM: u64 = 1 << 20;
+const MAX_FILE: u64 = MAX_PROGRAM + HEADER as u64;
 
 /// Map the program's segments and its stack into `p`; returns the entry address.
 fn load(p: &mut Process, image: &[u8]) -> Result<u64> {
@@ -63,7 +66,7 @@ pub fn spawn_program(name: &[u8], arg: usize, give: Option<Cap>, prio: u8) -> Re
     let fs = storage::fs();
     let file = fs.lookup(name)?;
     let size = fs.size(file)?;
-    if size == 0 || size > MAX_PROGRAM {
+    if size == 0 || size > MAX_FILE {
         return Err(KernelError::NotExecutable);
     }
     let mut image = Vec::new();
@@ -73,9 +76,23 @@ pub fn spawn_program(name: &[u8], arg: usize, give: Option<Cap>, prio: u8) -> Re
     image.resize(size as usize, 0);
     fs.read(file, 0, &mut image)?;
 
+    // A package is checked again every time it starts, and goes by its own name.
+    let manifest = if image.starts_with(&MAGIC) {
+        Some(apps::verify(&image)?)
+    } else {
+        None
+    };
+    let (name, program) = match &manifest {
+        Some(m) => (m.name().as_bytes(), &image[HEADER..]),
+        None => (name, &image[..]),
+    };
+
     let root = arch::new_space().ok_or(KernelError::NoMemory)?;
     let mut p = Process::new(root);
-    let started = load(&mut p, &image).and_then(|entry| {
+    let short = name.rsplit(|&b| b == b'/').next().unwrap_or(name);
+    let len = short.len().min(p.name.len());
+    p.name[..len].copy_from_slice(&short[..len]);
+    let started = load(&mut p, program).and_then(|entry| {
         let (id, frame) = sched::new_thread(prio, 0xff).ok_or(KernelError::NoMemory)?;
         Ok((entry, id, frame))
     });

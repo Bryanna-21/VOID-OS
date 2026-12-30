@@ -54,6 +54,14 @@ def main():
             t = ui.Suite(m, None)
             m.wait_line("launcher: ready")
             m.until("no home screen", ui.home_shown)
+            # The sample package, so that an installed app is used too.
+            t.open(ui.SYSTEM)
+            m.tap(ui.system_tab(ui.APPS))
+            m.wait_line("system: showing apps")
+            m.tap(ui.entry_button(0))
+            m.tap(ui.answer_button(0))
+            m.wait_line("system: install dice: done")
+            t.leave(ui.SYSTEM)
             first = None
             for turn in range(a.rounds):
                 for app in range(len(ui.NAMES)):

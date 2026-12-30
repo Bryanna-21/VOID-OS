@@ -16,13 +16,17 @@ fn main() {
     let out = env::var("OUT_DIR").unwrap();
     for name in [
         "init", "shell", "launcher", "selftest", "probe", "about", "files", "calc", "paint",
-        "notes", "clock", "settings",
+        "notes", "clock", "settings", "system",
     ] {
         let from = format!("{dir}/../dist/{arch}/user/{name}.elf");
         println!("cargo:rerun-if-changed={from}");
         fs::copy(&from, format!("{out}/{name}.elf"))
             .unwrap_or_else(|e| panic!("{from}: {e}; build with ./build.sh"));
     }
+    let sample = format!("{dir}/../dist/{arch}/user/dice.vpk");
+    println!("cargo:rerun-if-changed={sample}");
+    fs::copy(&sample, format!("{out}/dice.vpk"))
+        .unwrap_or_else(|e| panic!("{sample}: {e}; build with ./build.sh"));
     println!("cargo:rustc-link-arg-bins=-T{dir}/{ld}");
     println!("cargo:rustc-link-arg-bins=--gc-sections");
     println!("cargo:rustc-link-arg-bins=--build-id=none");

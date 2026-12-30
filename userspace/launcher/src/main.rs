@@ -2,7 +2,9 @@
 //! it needs, and comes back when it ends.
 #![cfg_attr(target_os = "none", no_std, no_main)]
 use libos::gfx::Rect;
-use libos::settings::{self, Settings};
+use libos::package::{self, MAX_INSTALLED, PERM_DATA, PERM_FILES};
+use libos::packages;
+use libos::settings;
 use libos::ui::{self, Screen, TOP, Text, Ui};
 use libos::*;
 
@@ -21,8 +23,14 @@ enum Needs {
     AllFiles,
     /// Named files, read and write; nothing else on the disk.
     Files(&'static [&'static str]),
+    /// Seeing every process, reading the system log, installing and removing apps,
+    /// restarting and powering off.
+    System,
+    /// An installed package: what its manifest asks for (`PERM_*`).
+    Package(u32),
 }
 
+#[derive(Clone, Copy)]
 struct App {
     name: &'static str,
     path: &'static str,
@@ -30,7 +38,44 @@ struct App {
     needs: Needs,
 }
 
-const APPS: [App; 7] = [
+/// An installed package. Its texts are kept here, as long as it is shown.
+#[derive(Clone, Copy)]
+struct Installed {
+    manifest: package::Manifest,
+    path: [u8; NAME_MAX],
+    path_len: usize,
+}
+
+impl Installed {
+    fn path(&self) -> &str {
+        core::str::from_utf8(&self.path[..self.path_len]).unwrap_or("")
+    }
+}
+
+/// The installed packages, in name order as the disk lists them.
+fn installed(fs: usize) -> [Option<Installed>; MAX_INSTALLED] {
+    let mut found = [None; MAX_INSTALLED];
+    let mut count = 0;
+    packages::each_file(fs, |name| {
+        if count == MAX_INSTALLED || !name.starts_with(package::DIR) || name.ends_with(".new") {
+            return;
+        }
+        let Some(manifest) = packages::manifest(fs, name) else {
+            return;
+        };
+        let mut path = [0; NAME_MAX];
+        path[..name.len()].copy_from_slice(name.as_bytes());
+        found[count] = Some(Installed {
+            manifest,
+            path,
+            path_len: name.len(),
+        });
+        count += 1;
+    });
+    found
+}
+
+const APPS: [App; 8] = [
     App {
         name: "ABOUT",
         path: "sys/about",
@@ -73,19 +118,46 @@ const APPS: [App; 7] = [
         colour: 0x0060_6a80,
         needs: Needs::Files(&[settings::PATH]),
     },
+    App {
+        name: "SYSTEM",
+        path: "sys/system",
+        colour: 0x008d_6e63,
+        needs: Needs::System,
+    },
 ];
 
 struct Home {
     held: Held,
+    installed: [Option<Installed>; MAX_INSTALLED],
     /// Why the last app ended, if it did not end properly.
-    notice: Option<(&'static str, &'static str)>,
+    notice: Option<(Text, &'static str)>,
 }
 
-fn icon(ui: &Ui, i: usize) -> Rect {
+impl Home {
+    fn count(&self) -> usize {
+        APPS.len() + self.installed.iter().flatten().count()
+    }
+
+    /// The label and colour of the app in place `i`.
+    fn look(&self, i: usize) -> Option<(&str, u32)> {
+        match APPS.get(i) {
+            Some(app) => Some((app.name, app.colour)),
+            None => {
+                let p = self.installed.get(i - APPS.len())?.as_ref()?;
+                Some((p.manifest.label(), p.manifest.colour))
+            }
+        }
+    }
+}
+
+/// Place `i` of `count`, three to a row.
+fn icon(ui: &Ui, i: usize, count: usize) -> Rect {
     let body = ui.body().h;
-    let side = (ui.width / 4).min(body / 4);
+    let rows = count.div_ceil(3).max(3);
+    // Room under each icon for its name.
+    let side = (ui.width / 4).min(body / (rows + 1));
     let gap = (ui.width - 3 * side) / 4;
-    let down = gap.min((body - 3 * side) / 4);
+    let down = gap.min((body - rows * side) / (rows + 1));
     Rect {
         x: gap + (i % 3) * (side + gap),
         y: TOP + down + (i / 3) * (side + down),
@@ -94,23 +166,47 @@ fn icon(ui: &Ui, i: usize) -> Rect {
     }
 }
 
-/// Tell the kernel how the saved settings want the time shown.
 fn apply_settings(held: Held) {
-    let file = open(held.fs, settings::PATH, 0);
-    let s = if file < 0 {
-        Settings::default()
-    } else {
-        let s = Settings::load(file as usize);
-        close(file as usize);
-        s
-    };
-    if set_clock(held.display, s.zone, s.hours) != 0 {
+    if !settings::apply(held.fs, held.display) {
         println!("launcher: FAIL could not set the clock style");
     }
 }
 
+/// Start an installed package with the screen, then its own file if it asked for one, then
+/// all files if it asked for those.
+fn start_package(held: Held, path: &str, permissions: u32) -> Result<isize, &'static str> {
+    let all = RIGHT_READ | RIGHT_WRITE;
+    let mut grants = [(held.display, all); 3];
+    let mut count = 1;
+    let mut file = -1;
+    if permissions & PERM_DATA != 0 {
+        let name = path.strip_prefix(package::DIR).unwrap_or(path);
+        let data = Text::of(format_args!("{}{name}", package::DATA_DIR));
+        let data = core::str::from_utf8(data.get()).unwrap_or("");
+        file = open(held.fs, data, OPEN_CREATE | OPEN_WRITE);
+        if file < 0 {
+            return Err("COULD NOT OPEN ITS FILE");
+        }
+        grants[count] = (file as usize, all);
+        count += 1;
+    }
+    if permissions & PERM_FILES != 0 {
+        grants[count] = (held.fs, all);
+        count += 1;
+    }
+    let pid = launch(held.fs, path, &grants[..count]);
+    if file >= 0 {
+        close(file as usize);
+    }
+    Ok(pid)
+}
+
 /// Start the app and wait until it ends.
 fn start(held: Held, app: &App, home: Rect) -> Result<(), &'static str> {
+    start_at(held, app, app.path, app.name, home)
+}
+
+fn start_at(held: Held, app: &App, path: &str, name: &str, home: Rect) -> Result<(), &'static str> {
     let Held { fs, display } = held;
     let all = RIGHT_READ | RIGHT_WRITE;
     let screen = (display, all);
@@ -142,16 +238,35 @@ fn start(held: Held, app: &App, home: Rect) -> Result<(), &'static str> {
             }
             pid
         }
+        Needs::System => {
+            let file = open(fs, log::PATH, OPEN_CREATE);
+            if file < 0 {
+                return Err("COULD NOT OPEN ITS FILE");
+            }
+            let grants = [
+                (display, all | RIGHT_SYSTEM),
+                (file as usize, RIGHT_READ),
+                // To look for packages. It cannot change files itself.
+                (fs, RIGHT_READ),
+            ];
+            let pid = launch(fs, app.path, &grants);
+            close(file as usize);
+            pid
+        }
+        Needs::Package(permissions) => start_package(held, path, permissions)?,
     };
     if pid < 0 {
         return Err("COULD NOT START");
     }
-    println!("launcher: started {} pid {pid}", app.name);
-    let status = watch(display, home, app, pid as usize);
+    println!("launcher: started {name} pid {pid}");
+    let status = watch(display, home, name, pid as usize);
     // What was tapped on a frozen app was not meant for the home screen.
     while next_touch(display).is_some() {}
-    println!("launcher: {} ended with {status}", app.name);
+    println!("launcher: {name} ended with {status}");
     apply_settings(held);
+    if status != 0 {
+        log::event(fs, format_args!("{name} ended with {status}"));
+    }
     match status {
         0 => Ok(()),
         s if s == STATUS_KILLED as isize => Err("WAS CLOSED"),
@@ -160,7 +275,7 @@ fn start(held: Held, app: &App, home: Rect) -> Result<(), &'static str> {
 }
 
 /// Wait for the app to end, closing it if HOME is held and it does not leave by itself.
-fn watch(display: usize, home: Rect, app: &App, pid: usize) -> isize {
+fn watch(display: usize, home: Rect, name: &str, pid: usize) -> isize {
     let mut closing = false;
     loop {
         let status = try_wait(pid);
@@ -168,7 +283,7 @@ fn watch(display: usize, home: Rect, app: &App, pid: usize) -> isize {
             return status;
         }
         if !closing && held(display, home) >= ui::HOLD_CLOSE {
-            println!("launcher: {} is not responding, closing it", app.name);
+            println!("launcher: {name} is not responding, closing it");
             closing = kill(pid) == 0;
         }
         sleep(5);
@@ -181,22 +296,27 @@ impl Screen for Home {
     }
 
     fn draw(&mut self, ui: &mut Ui) {
-        for (i, app) in APPS.iter().enumerate() {
-            let r = icon(ui, i);
-            ui.button(r, app.colour, &app.name.as_bytes()[..1], 7);
+        let count = self.count();
+        for i in 0..count {
+            let Some((name, colour)) = self.look(i) else {
+                continue;
+            };
+            let r = icon(ui, i, count);
+            ui.button(r, colour, &name.as_bytes()[..1], 7);
             let under = Rect {
                 y: r.y + r.h + 4,
                 h: 24,
                 ..r
             };
-            ui.canvas.label(under, 2, ui::WHITE, app.name.as_bytes());
+            ui.canvas.label(under, 2, ui::WHITE, name.as_bytes());
         }
-        if let Some((name, why)) = self.notice {
+        if let Some((name, why)) = &self.notice {
+            let name = core::str::from_utf8(name.get()).unwrap_or("");
             let text = Text::of(format_args!("{name} {why}"));
             // In the gap above the first row of icons, so it covers none of them.
             let bar = Rect {
                 y: TOP + 2,
-                h: (icon(ui, 0).y - TOP - 4).clamp(18, 40),
+                h: (icon(ui, 0, count).y - TOP - 4).clamp(18, 40),
                 ..ui.body()
             };
             ui.button(bar, 0x0080_2030, text.get(), 2);
@@ -204,17 +324,42 @@ impl Screen for Home {
     }
 
     fn button_at(&self, ui: &Ui, x: usize, y: usize) -> Option<Rect> {
-        (0..APPS.len())
-            .map(|i| icon(ui, i))
+        (0..self.count())
+            .map(|i| icon(ui, i, self.count()))
             .find(|r| r.contains(x, y))
     }
 
     fn press(&mut self, ui: &mut Ui, button: Rect) {
-        if let Some(app) = APPS.iter().enumerate().find(|a| icon(ui, a.0) == button) {
-            let app = app.1;
-            let outcome = start(self.held, app, ui.home_button());
-            self.notice = outcome.err().map(|why| (app.name, why));
-        }
+        let count = self.count();
+        let Some(i) = (0..count).find(|&i| icon(ui, i, count) == button) else {
+            return;
+        };
+        let outcome = if let Some(app) = APPS.get(i) {
+            start(self.held, app, ui.home_button())
+                .map_err(|why| (Text::of(format_args!("{}", app.name)), why))
+        } else {
+            let Some(p) = self.installed[i - APPS.len()] else {
+                return;
+            };
+            let app = App {
+                name: "APP",
+                path: "",
+                colour: p.manifest.colour,
+                needs: Needs::Package(p.manifest.permissions),
+            };
+            let label = Text::of(format_args!("{}", p.manifest.label()));
+            start_at(
+                self.held,
+                &app,
+                p.path(),
+                p.manifest.label(),
+                ui.home_button(),
+            )
+            .map_err(|why| (label, why))
+        };
+        self.notice = outcome.err();
+        // SYSTEM may have installed or removed something.
+        self.installed = installed(self.held.fs);
     }
 }
 
@@ -255,6 +400,7 @@ fn main(count: usize) -> usize {
     println!("launcher: ready");
     let mut home = Home {
         held: Held { fs, display },
+        installed: installed(fs),
         notice: None,
     };
     ui::run(&mut screen, &mut home, true);

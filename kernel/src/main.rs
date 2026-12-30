@@ -18,6 +18,8 @@ macro_rules! kprintln {
 }
 
 #[cfg(target_os = "none")]
+mod apps;
+#[cfg(target_os = "none")]
 mod arch;
 #[cfg(target_os = "none")]
 mod console;
@@ -39,7 +41,7 @@ mod syscall;
 mod trap;
 
 #[cfg(target_os = "none")]
-pub use init::{die, fatal, poweroff, ram_mib};
+pub use init::{die, fatal, poweroff, ram_mib, restart};
 
 /// `kmain` and the order in which the subsystems come up.
 #[cfg(target_os = "none")]
@@ -71,9 +73,15 @@ mod init {
             )),*]
         };
     }
-    static PROGRAMS: [(&[u8], &[u8]); 12] = programs!(
+    static PROGRAMS: [(&[u8], &[u8]); 13] = programs!(
         "init", "shell", "launcher", "selftest", "probe", "about", "files", "calc", "paint",
-        "notes", "clock", "settings"
+        "notes", "clock", "settings", "system"
+    );
+
+    /// A package shipped with the system, to be installed by hand.
+    static SAMPLE: (&[u8], &[u8]) = (
+        b"sys/samples/dice.vpk",
+        include_bytes!(concat!(env!("OUT_DIR"), "/dice.vpk")),
     );
 
     static RAM_MIB: AtomicUsize = AtomicUsize::new(0);
@@ -86,6 +94,12 @@ mod init {
     pub fn poweroff() -> ! {
         let _ = arch::psci(cpu::psci_conduit(), 0x8400_0008, [0; 3]); // SYSTEM_OFF
         arch::park()
+    }
+
+    /// Start the machine again. Falls back to power-off if the firmware cannot.
+    pub fn restart() -> ! {
+        let _ = arch::psci(cpu::psci_conduit(), 0x8400_0009, [0; 3]); // SYSTEM_RESET
+        poweroff()
     }
 
     /// Stop the machine after an error: show the log on the screen for a while, if there
@@ -254,7 +268,12 @@ mod init {
             rights: all,
             offset: 0,
         };
-        let pid = loader::spawn_program(b"sys/init", 0, Some(cap(Object::Fs)), 5)?;
+        // RIGHT_SYSTEM: init passes it on to the recovery shell and the launcher.
+        let fs = Cap {
+            rights: all | RIGHT_SYSTEM,
+            ..cap(Object::Fs)
+        };
+        let pid = loader::spawn_program(b"sys/init", 0, Some(fs), 5)?;
         if screen {
             // No thread runs until the boot CPU enables interrupts.
             let init = sched::slot(pid & 0xff)
@@ -262,7 +281,7 @@ mod init {
                 .ok_or(KernelError::NotFound)?;
             // RIGHT_CONTROL is what lets the launcher watch for the close gesture.
             init.caps.insert(Cap {
-                rights: all | RIGHT_CONTROL,
+                rights: all | RIGHT_CONTROL | RIGHT_SYSTEM,
                 ..cap(Object::Display)
             })?;
         }
@@ -321,6 +340,7 @@ mod init {
         for (name, data) in PROGRAMS {
             install(name, data);
         }
+        install(SAMPLE.0, SAMPLE.1);
 
         match test {
             Some(entry) => {

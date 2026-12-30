@@ -12,7 +12,14 @@ PASS mistakes are reported
 PASS info, mem and uptime report
 PASS run starts programs without permissions
 PASS the user-space self-test passes from the shell
+PASS ps lists the running programs
+PASS init starts a shell that ended again
+PASS the system log records it
 PASS no panics or failures
+PASS the log is dated in local time
+PASS a shell that ends is started again while the launcher runs
+PASS reboot restarts the machine and keeps the files
+PASS poweroff turns the machine off
 PASS init restarts a failing launcher five times, then gives up
 PASS the recovery shell still works without the launcher
 shell tests (armv7): all passed

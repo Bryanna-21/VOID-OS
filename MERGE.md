@@ -1,16 +1,18 @@
-# Adding file management and several notes
+# Adding app packages
 
-The zip holds every new and changed file since `nebula-kernel-0.2.0` at pull request #8.
+The zip holds every new and changed file since the `system` branch.
 
 ```sh
 cd /c/Users/bryan/Downloads &&
-git clone -c core.autocrlf=false -b nebula-kernel-0.2.0 https://github.com/Bryanna-21/VOID-OS.git void-os-files &&
-cd void-os-files &&
-git switch -c files &&
-unzip -oq ../void-os-files.zip &&
+git clone -c core.autocrlf=false -b system https://github.com/Bryanna-21/VOID-OS.git void-os-packages &&
+cd void-os-packages &&
+git switch -c packages &&
+unzip -oq ../void-os-packages.zip &&
 git add -A &&
-git commit -qm "File manager, rename, move and copy, folders, three notes, protect system files" &&
-git -c http.version=HTTP/1.1 push -u origin files
+git update-index --chmod=+x tools/package-test.py &&
+git commit -qm "App packages: install, update, remove and signature checks" &&
+git -c http.version=HTTP/1.1 push -u origin packages
 ```
 
-Then open a pull request from `files` into `nebula-kernel-0.2.0`.
+Merge `system` into `nebula-kernel-0.2.0` first if you have not, then open a pull request
+from `packages`.
