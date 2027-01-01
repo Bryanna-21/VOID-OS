@@ -29,7 +29,7 @@
 <text x="40" y="705" font-size="17" font-weight="bold" fill="#1e7d46">Safety</text>
 <text x="40" y="730" font-size="16" fill="#1c2233">Crashed or frozen apps closed</text>
 <text x="40" y="752" font-size="16" fill="#1c2233">Services, process list, log</text>
-<text x="40" y="774" font-size="16" fill="#1c2233">Restart and power off</text>
+<text x="40" y="774" font-size="16" fill="#1c2233">Restart, power off, PIN lock</text>
 <rect x="24" y="800" width="368" height="66" rx="10" fill="#e8f5ee" stroke="#1e7d46"/>
 <text x="40" y="827" font-size="17" font-weight="bold" fill="#1e7d46">Tooling</text>
 <text x="40" y="852" font-size="16" fill="#1c2233">Tests, CI, release, bill of parts</text>
@@ -47,7 +47,7 @@
 <rect x="416" y="390" width="368" height="110" rx="10" fill="#efecfd" stroke="#4a35b0"/>
 <text x="432" y="417" font-size="17" font-weight="bold" fill="#4a35b0">4. Security</text>
 <text x="432" y="442" font-size="16" fill="#1c2233">Enforced secure boot</text>
-<text x="432" y="464" font-size="16" fill="#1c2233">PIN and lock, encryption</text>
+<text x="432" y="464" font-size="16" fill="#1c2233">Users, encryption</text>
 <text x="432" y="486" font-size="16" fill="#1c2233">Crash-safe storage</text>
 <rect x="808" y="96" width="368" height="48" rx="10" fill="#9a5b00"/>
 <text x="992.0" y="127" text-anchor="middle" font-size="18" font-weight="bold" fill="#fff">Left: phases 5 to 8</text>

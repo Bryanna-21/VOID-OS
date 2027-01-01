@@ -25,15 +25,21 @@ fn present(name: &str) -> bool {
     true
 }
 
-/// The shell gets the filesystem as its handle 0, with the rights to manage the system and
-/// to use the network.
+/// The shell gets the filesystem as its handle 0, with the rights to manage the system, to
+/// use the network and to reset a forgotten PIN.
 fn start_shell() -> isize {
-    spawn(FS, "sys/shell", FS, ALL | RIGHT_SYSTEM | RIGHT_NET, 0)
+    spawn(
+        FS,
+        "sys/shell",
+        FS,
+        ALL | RIGHT_SYSTEM | RIGHT_NET | RIGHT_LOCK,
+        0,
+    )
 }
 
 fn start_launcher() -> isize {
     // The launcher alone may watch for the close gesture; it does not pass that on.
-    let screen = ALL | RIGHT_CONTROL | RIGHT_SYSTEM | RIGHT_NET;
+    let screen = ALL | RIGHT_CONTROL | RIGHT_SYSTEM | RIGHT_NET | RIGHT_LOCK;
     launch(FS, "sys/launcher", &[(FS, ALL), (DISPLAY, screen)])
 }
 

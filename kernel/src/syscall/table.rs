@@ -14,7 +14,7 @@ pub struct Entry {
     pub user_only: bool,
 }
 
-const COUNT: usize = SYS_GUARD + 1;
+const COUNT: usize = SYS_LOCK + 1;
 
 static TABLE: [Option<Entry>; COUNT] = {
     const fn any(handler: Handler) -> Option<Entry> {
@@ -72,6 +72,7 @@ static TABLE: [Option<Entry>; COUNT] = {
     t[SYS_RESOLVE] = user(sys_resolve);
     t[SYS_PING] = user(sys_ping);
     t[SYS_GUARD] = user(sys_guard);
+    t[SYS_LOCK] = user(sys_lock);
     t
 };
 

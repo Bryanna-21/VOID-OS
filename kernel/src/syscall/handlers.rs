@@ -10,6 +10,7 @@ use crate::loader;
 use crate::mm::{self, vmm};
 use crate::poweroff;
 use crate::sched::{self, Process, Wait, cpu};
+use crate::screenlock;
 use alloc::vec;
 use core::sync::atomic::{AtomicI32, AtomicU32, Ordering::SeqCst};
 use nebula_core::abi::*;
@@ -271,6 +272,37 @@ pub fn sys_guard(a: Args) -> Result<Out> {
     value(0)
 }
 
+pub fn sys_lock(a: Args) -> Result<Out> {
+    let c = cap(a[0], RIGHT_LOCK)?;
+    let now = sched::scheduler().now;
+    // Room for "old\nnew".
+    let mut buf = [0u8; 2 * PIN_MAX + 1];
+    let len = a[3];
+    if matches!(a[1], LOCK_CHECK | LOCK_SET) {
+        if len == 0 || len > buf.len() {
+            return Err(KernelError::Invalid);
+        }
+        vmm::copy_in(a[2] as u64, &mut buf[..len])?;
+    }
+    let text = &buf[..len.min(buf.len())];
+    match a[1] {
+        LOCK_STATUS => return value(usize::from(screenlock::is_set()?)),
+        LOCK_WAIT => return value(screenlock::wait(now)? as usize),
+        LOCK_CHECK => screenlock::check(text, now)?,
+        LOCK_SET => {
+            let at = text
+                .iter()
+                .position(|&b| b == b'\n')
+                .ok_or(KernelError::Invalid)?;
+            screenlock::set(&text[..at], &text[at + 1..], now)?;
+        }
+        LOCK_RESET if c.object == Object::Fs => screenlock::reset()?,
+        LOCK_RESET => return Err(KernelError::Permission),
+        _ => return Err(KernelError::Invalid),
+    }
+    value(0)
+}
+
 pub fn sys_map(a: Args) -> Result<Out> {
     let p = process()?;
     let pages = a[0] as u64;
@@ -370,6 +402,10 @@ pub fn sys_open(a: Args) -> Result<Out> {
     let mut name = name_arg(a[1], a[2], &mut namebuf)?;
     if write {
         name = changeable(name)?;
+    }
+    // The PIN's record, and the copy it is first written to, are the kernel's alone.
+    if name.starts_with(LOCK_FILE) {
+        return Err(KernelError::Permission);
     }
     let fs = storage::fs();
     let file = if flags & OPEN_CREATE != 0 {

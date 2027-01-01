@@ -12,7 +12,7 @@ PASS fetch http://10.0.2.2:PORT/none home/x
 PASS cat home/x
 PASS fetch http://10.0.2.2:PORT/a.txt sys/shell
 PASS fetch https://10.0.2.2/
-PASS fetch http://10.0.2.2:44625/
+PASS fetch http://10.0.2.2:37657/
 PASS fetch ftp://10.0.2.2/
 PASS fetch http://10.0.2.2:PORT/a.txt
 PASS fetch http://10.0.2.2:PORT/a.txt

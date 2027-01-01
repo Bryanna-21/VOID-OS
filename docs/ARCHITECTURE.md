@@ -130,6 +130,14 @@ use PSCI. Running programs are not asked to save.
 The log is read, trimmed and rewritten by whoever adds to it, so two programs logging at
 the same instant can lose a line.
 
+## Screen lock
+
+`LOCK` needs the `LOCK` right. The kernel gives it to `init`, which passes it to the shell
+and the launcher; the launcher passes it only to SETTINGS. Removing a PIN without knowing
+it is accepted only through the filesystem handle, which only the shell gets. The rules and
+the record are in `kernel/src/pinlock.rs` (host-tested), the file in `screenlock.rs`. A try
+is counted on disk before it is judged. The kernel refuses to open `sys/lock` at all.
+
 ## Packages
 
 `INSTALL` and `UNINSTALL` need the `SYSTEM` right. The format is in `kernel/src/package.rs`,
@@ -157,8 +165,8 @@ yet.
 - A path is at most 56 bytes, including `mnt/diskN/`. Longer files exist but cannot be named.
 - ext4 and journals that need replay are refused. ext2 files written here stop at 2 GiB.
 - Extended (logical) MBR partitions and symbolic links are not followed.
-- The time comes from a PL031 clock and cannot be set by hand. Without one, changed files
-  are dated 1 January 2026.
+- The time comes from a PL031 clock; one set by hand is kept as a difference from it.
+  Without a clock, changed files are dated 1 January 2026.
 - Listing a volume with thousands of files is slow.
 - No filesystem here has a journal. Power loss while writing can leave a volume needing
   `fsck`.

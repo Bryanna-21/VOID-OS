@@ -36,6 +36,8 @@ mod net;
 #[cfg(target_os = "none")]
 mod sched;
 #[cfg(target_os = "none")]
+mod screenlock;
+#[cfg(target_os = "none")]
 mod selftest;
 #[cfg(target_os = "none")]
 mod syscall;
@@ -290,10 +292,10 @@ mod init {
             rights: all,
             offset: 0,
         };
-        // RIGHT_SYSTEM and RIGHT_NET: init passes them on to the recovery shell and the
-        // launcher.
+        // RIGHT_SYSTEM, RIGHT_NET and RIGHT_LOCK: init passes them on to the recovery
+        // shell and the launcher.
         let fs = Cap {
-            rights: all | RIGHT_SYSTEM | RIGHT_NET,
+            rights: all | RIGHT_SYSTEM | RIGHT_NET | RIGHT_LOCK,
             ..cap(Object::Fs)
         };
         let pid = loader::spawn_program(b"sys/init", 0, Some(fs), 5)?;
@@ -304,7 +306,7 @@ mod init {
                 .ok_or(KernelError::NotFound)?;
             // RIGHT_CONTROL is what lets the launcher watch for the close gesture.
             init.caps.insert(Cap {
-                rights: all | RIGHT_CONTROL | RIGHT_SYSTEM | RIGHT_NET,
+                rights: all | RIGHT_CONTROL | RIGHT_SYSTEM | RIGHT_NET | RIGHT_LOCK,
                 ..cap(Object::Display)
             })?;
         }

@@ -12,7 +12,7 @@ on physical hardware. Update this file with every batch.
 | Close a frozen app | Done | Hold HOME. A frozen launcher cannot be closed |
 | Real-time clock, time zone, 12/24-hour | Done | PL031 only. The date and time can also be set by hand |
 | Clock and calendar app | Done | |
-| Persistent settings | Partial | Time zone, clock style, and date and time |
+| Persistent settings | Partial | Time zone, clock style, date and time, and the screen lock PIN |
 | File operations | Partial | Create, read, write, delete, rename, move, copy; folders on FAT32 and ext2. NebFS has no empty folders, and folders cannot be renamed, moved or copied |
 | Background apps, switching | Missing | One app at a time |
 | Process monitor | Done | SYSTEM app and `ps`: memory and processor time, behind its own permission. It cannot stop programs |
@@ -63,7 +63,8 @@ See `NETWORK.md`. All of this is QEMU's virtual card only; there is no Wi-Fi or 
 |---|---|---|
 | A/B slots, fallback after a failed start | Done | |
 | Signed kernel images | Partial | Optional. Older signed images are accepted; the loader itself is unprotected |
-| PIN, screen lock, users, credential store, encryption | Missing | |
+| PIN and screen lock | Done | Locks at start-up, on LOCK and on an idle home screen, with delays after wrong PINs. Does not lock over an open app |
+| Users, credential store, encryption | Missing | |
 | Independent security review | Owner | Needed before any claim of security |
 | Unit, system, fuzz-style, disk and boot tests | Done | |
 | Soak test | Partial | Apps and forced closing only; not storage or memory pressure |

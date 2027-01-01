@@ -1,5 +1,6 @@
 //! EXILE Launcher: shows the apps, finds them by name, works out sums, starts an app as
 //! its own process with only the permissions it needs, and comes back when it ends.
+//! With a PIN set, it also locks the screen: at start-up, on LOCK, and when left alone.
 #![cfg_attr(target_os = "none", no_std, no_main)]
 use libos::calc::Calc;
 use libos::edit::{self, Shift};
@@ -7,7 +8,9 @@ use libos::gfx::{CELL, Rect};
 use libos::http::Address;
 use libos::package::{self, MAX_INSTALLED, PERM_DATA, PERM_FILES, PERM_NET};
 use libos::packages;
+use libos::pinpad::{self, Pin};
 use libos::settings;
+use libos::touch::Phase;
 use libos::ui::{self, Screen, TOP, Text, Ui};
 use libos::*;
 
@@ -26,6 +29,8 @@ enum Needs {
     AllFiles,
     /// Named files, read and write; nothing else on the disk.
     Files(&'static [&'static str]),
+    /// SETTINGS: its file, and changing the screen lock's PIN.
+    Settings,
     /// Seeing every process, reading the system log, installing and removing apps,
     /// restarting and powering off.
     System,
@@ -125,7 +130,7 @@ const APPS: [App; 11] = [
         name: "SETTINGS",
         path: "sys/settings",
         colour: 0x0060_6a80,
-        needs: Needs::Files(&[settings::PATH]),
+        needs: Needs::Settings,
     },
     App {
         name: "SYSTEM",
@@ -165,8 +170,25 @@ fn screen_rights(fs: usize, name: &str) -> u32 {
     }
 }
 
+/// The lock screen, while it is up.
+#[derive(Clone, Copy, Default)]
+struct Lock {
+    pin: Pin,
+    message: &'static [u8],
+    /// Seconds still to wait after too many wrong PINs.
+    wait: usize,
+}
+
+/// The home screen locks itself after this many ticks without a touch.
+const IDLE: usize = 60 * 100;
+
 struct Home {
     held: Held,
+    locked: Option<Lock>,
+    /// A PIN is set (or its record is damaged, which locks as well).
+    has_pin: bool,
+    /// When the screen was last touched, in ticks.
+    touched: usize,
     installed: [Option<Installed>; MAX_INSTALLED],
     /// Why the last app ended, if it did not end properly.
     notice: Option<(Text, &'static str)>,
@@ -229,6 +251,63 @@ impl Home {
         ui::keyboard(ui, ui::keyboard_area(ui), self.shift);
     }
 
+    fn lock(&mut self) {
+        self.locked = Some(Lock {
+            wait: pin_wait(self.held.display).max(0) as usize,
+            ..Lock::default()
+        });
+        // Nothing of what was going on is left on show.
+        self.query = None;
+        self.notice = None;
+        println!("launcher: locked");
+    }
+
+    fn unlock(&mut self) {
+        self.locked = None;
+        self.touched = ticks();
+        println!("launcher: unlocked");
+    }
+
+    fn draw_lock(&self, ui: &mut Ui, lock: &Lock) {
+        let waiting = Text::of(format_args!("WAIT {} SECONDS", lock.wait));
+        let message = if pin_status(self.held.display) < 0 {
+            b"LOCK DAMAGED: USE CONSOLE"
+        } else if lock.wait > 0 {
+            waiting.get()
+        } else {
+            lock.message
+        };
+        pinpad::draw(ui, b"ENTER PIN", message, &lock.pin);
+    }
+
+    /// A key of the lock screen's pad.
+    fn key(&mut self, i: usize) {
+        let Some(mut lock) = self.locked else {
+            return;
+        };
+        if lock.pin.tap(i) {
+            let result = pin_check(self.held.display, lock.pin.get());
+            lock.pin.clear();
+            if result == 0 {
+                self.unlock();
+                return;
+            }
+            if result == E_AGAIN {
+                println!("launcher: too soon to try a PIN");
+            }
+            lock.message = match result {
+                E_PERM => b"WRONG PIN",
+                E_AGAIN => b"TOO SOON",
+                _ => b"CANNOT CHECK THE PIN",
+            };
+            lock.wait = pin_wait(self.held.display).max(0) as usize;
+            if result == E_AGAIN {
+                println!("launcher: too soon to try a PIN");
+            }
+        }
+        self.locked = Some(lock);
+    }
+
     /// Start the app in place `i` and note how it ended.
     fn launch_app(&mut self, ui: &Ui, i: usize) {
         let outcome = if let Some(app) = APPS.get(i) {
@@ -255,6 +334,9 @@ impl Home {
             .map_err(|why| (label, why))
         };
         self.notice = outcome.err();
+        // SETTINGS may have set or removed the PIN.
+        self.has_pin = pin_status(self.held.display) != 0;
+        self.touched = ticks();
         // SYSTEM or the store may have installed or removed something.
         self.installed = installed(self.held.fs);
     }
@@ -292,11 +374,22 @@ fn icon(ui: &Ui, i: usize, count: usize) -> Rect {
     }
 }
 
-fn search_bar(ui: &Ui) -> Rect {
+/// With a PIN set, LOCK stands to its right.
+fn search_bar(ui: &Ui, has_pin: bool) -> Rect {
+    let lock = if has_pin { lock_button(ui).w + 10 } else { 0 };
     Rect {
         x: 20,
         y: TOP + 6,
-        w: ui.width - 40,
+        w: ui.width - 40 - lock,
+        h: 36,
+    }
+}
+
+fn lock_button(ui: &Ui) -> Rect {
+    Rect {
+        x: ui.width - 120,
+        y: TOP + 6,
+        w: 100,
         h: 36,
     }
 }
@@ -422,6 +515,16 @@ fn start_at(held: Held, app: &App, path: &str, name: &str, home: Rect) -> Result
             }
             pid
         }
+        Needs::Settings => {
+            let file = open(fs, settings::PATH, OPEN_CREATE | OPEN_WRITE);
+            if file < 0 {
+                return Err("COULD NOT OPEN ITS FILE");
+            }
+            let grants = [(display, all | RIGHT_LOCK), (file as usize, all)];
+            let pid = launch(fs, app.path, &grants);
+            close(file as usize);
+            pid
+        }
         Needs::System => {
             let file = open(fs, log::PATH, OPEN_CREATE);
             if file < 0 {
@@ -503,10 +606,18 @@ fn watch(display: usize, home: Rect, name: &str, pid: usize) -> isize {
 
 impl Screen for Home {
     fn title(&self) -> &'static [u8] {
-        b"EXILE"
+        if self.locked.is_some() {
+            b"LOCKED"
+        } else {
+            b"EXILE"
+        }
     }
 
     fn draw(&mut self, ui: &mut Ui) {
+        if let Some(lock) = self.locked {
+            self.draw_lock(ui, &lock);
+            return;
+        }
         if self.query.is_some() {
             self.draw_search(ui);
             return;
@@ -530,13 +641,19 @@ impl Screen for Home {
         if let Some((name, why)) = &self.notice {
             let name = core::str::from_utf8(name.get()).unwrap_or("");
             let text = Text::of(format_args!("{name} {why}"));
-            ui.button(search_bar(ui), 0x0080_2030, text.get(), 2);
+            ui.button(search_bar(ui, self.has_pin), 0x0080_2030, text.get(), 2);
         } else {
-            ui.button(search_bar(ui), ui::PANEL, b"SEARCH", 2);
+            ui.button(search_bar(ui, self.has_pin), ui::PANEL, b"SEARCH", 2);
+        }
+        if self.has_pin {
+            ui.button(lock_button(ui), ui::PANEL, b"LOCK", 2);
         }
     }
 
     fn button_at(&self, ui: &Ui, x: usize, y: usize) -> Option<Rect> {
+        if self.locked.is_some() {
+            return pinpad::key_at(ui, x, y).map(|i| pinpad::key(ui, i));
+        }
         if self.query.is_some() {
             let rows = self.found().1;
             return (0..rows)
@@ -547,13 +664,25 @@ impl Screen for Home {
         }
         (0..self.count())
             .map(|i| icon(ui, i, self.count()))
-            .chain([search_bar(ui)])
+            .chain([search_bar(ui, self.has_pin)])
+            .chain(self.has_pin.then(|| lock_button(ui)))
             .find(|r| r.contains(x, y))
     }
 
     fn press(&mut self, ui: &mut Ui, button: Rect) {
+        self.touched = ticks();
+        if self.locked.is_some() {
+            if let Some(i) = pinpad::key_of(ui, button) {
+                self.key(i);
+            }
+            return;
+        }
         let Some(mut query) = self.query else {
-            if button == search_bar(ui) {
+            if self.has_pin && button == lock_button(ui) {
+                self.lock();
+                return;
+            }
+            if button == search_bar(ui, self.has_pin) {
                 self.query = Some(Address::default());
                 println!("launcher: searching");
                 return;
@@ -593,6 +722,35 @@ impl Screen for Home {
         }
         self.query = Some(query);
     }
+
+    fn drag(&mut self, _ui: &mut Ui, _phase: Phase, _x: usize, _y: usize) {
+        self.touched = ticks();
+    }
+
+    fn tick(&mut self, ui: &mut Ui) {
+        let status = pin_status(self.held.display);
+        let had = core::mem::replace(&mut self.has_pin, status != 0);
+        if let Some(mut lock) = self.locked {
+            // The recovery console can remove a forgotten PIN while this is up.
+            if status == 0 {
+                self.unlock();
+                ui.repaint(self);
+                return;
+            }
+            let wait = pin_wait(self.held.display).max(0) as usize;
+            if wait != lock.wait {
+                lock.wait = wait;
+                lock.message = b"";
+                self.locked = Some(lock);
+                ui.repaint(self);
+            }
+        } else if self.has_pin && ticks() - self.touched >= IDLE {
+            self.lock();
+            ui.repaint(self);
+        } else if had != self.has_pin {
+            ui.repaint(self);
+        }
+    }
 }
 
 fn main(count: usize) -> usize {
@@ -630,13 +788,20 @@ fn main(count: usize) -> usize {
     }
     apply_settings(Held { fs, display });
     println!("launcher: ready");
+    let has_pin = pin_status(display) != 0;
     let mut home = Home {
         held: Held { fs, display },
+        locked: None,
+        has_pin,
+        touched: ticks(),
         installed: installed(fs),
         notice: None,
         query: None,
         shift: Shift::Off,
     };
+    if has_pin {
+        home.lock();
+    }
     ui::run(&mut screen, &mut home, true);
     0
 }

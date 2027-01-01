@@ -19,7 +19,7 @@ This is many months of work. It is delivered in batches, each tested before the 
 
 ## Next batches
 
-1. Switching between apps, and a screen lock with a PIN.
+1. Switching between apps. (The screen lock with a PIN is done.)
 2. Storage that survives a power cut.
 3. HTTPS (TLS).
 

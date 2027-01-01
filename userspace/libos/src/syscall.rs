@@ -311,3 +311,39 @@ pub fn guard(handle: usize, what: usize, name: &str) -> isize {
         [handle, what, name.as_ptr() as usize, name.len(), 0],
     )
 }
+
+// ---- the screen lock -----------------------------------------------------------------
+fn lock_call(handle: usize, what: usize, text: &[u8]) -> isize {
+    call(
+        SYS_LOCK,
+        [handle, what, text.as_ptr() as usize, text.len(), 0],
+    )
+}
+/// 1 if a PIN is set, 0 if not. `handle` must carry `RIGHT_LOCK`, as for all of these.
+pub fn pin_status(handle: usize) -> isize {
+    lock_call(handle, LOCK_STATUS, &[])
+}
+/// 0 if this is the PIN, `E_PERM` if not, `E_AGAIN` if it is too soon to try.
+pub fn pin_check(handle: usize, pin: &[u8]) -> isize {
+    lock_call(handle, LOCK_CHECK, pin)
+}
+/// Seconds to wait before a PIN is looked at.
+pub fn pin_wait(handle: usize) -> isize {
+    lock_call(handle, LOCK_WAIT, &[])
+}
+/// Set, change or (with an empty `new`) remove the PIN.
+pub fn pin_set(handle: usize, old: &[u8], new: &[u8]) -> isize {
+    let mut text = [0u8; 2 * PIN_MAX + 1];
+    if old.len() > PIN_MAX || new.len() > PIN_MAX {
+        return E_INVAL;
+    }
+    let len = old.len() + 1 + new.len();
+    text[..old.len()].copy_from_slice(old);
+    text[old.len()] = b'\n';
+    text[old.len() + 1..len].copy_from_slice(new);
+    lock_call(handle, LOCK_SET, &text[..len])
+}
+/// Forget the PIN without knowing it. `fs` must be the filesystem.
+pub fn pin_reset(fs: usize) -> isize {
+    lock_call(fs, LOCK_RESET, &[])
+}

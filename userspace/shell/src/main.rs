@@ -9,7 +9,7 @@ use libos::{http, net, *};
 const FS: usize = BOOT_HANDLE;
 const ALL: u32 = RIGHT_READ | RIGHT_WRITE | RIGHT_GRANT;
 
-const HELP: [&str; 20] = [
+const HELP: [&str; 21] = [
     "help              this list",
     "ls                list files",
     "cat NAME          show a file",
@@ -24,6 +24,7 @@ const HELP: [&str; 20] = [
     "pkg [install FILE | remove NAME]   list, install or remove apps",
     "reboot            restart the machine",
     "poweroff          turn the machine off",
+    "pin [reset]       is the screen locked by a PIN; forget a lost one",
     "net               the network address of this machine",
     "ping HOST         ask a machine to answer",
     "fetch URL [FILE]  get a web page (http only), show it or save it",
@@ -160,6 +161,22 @@ fn fetch(url: &str, file: &str) {
     }
 }
 
+/// Whether a PIN is set, or `reset` to forget it.
+fn pin(action: &str) {
+    match action {
+        "" => match pin_status(FS) {
+            0 => println!("no PIN is set"),
+            1 => println!("a PIN is set"),
+            e => println!("pin: {}", describe(e)),
+        },
+        "reset" => match pin_reset(FS) {
+            0 => println!("the PIN was removed"),
+            e => println!("pin: {}", describe(e)),
+        },
+        _ => println!("usage: pin | pin reset"),
+    }
+}
+
 /// The installed apps, or `install FILE` and `remove NAME`.
 fn pkg(action: &str, target: &str) {
     let (done, result) = match action {
@@ -263,6 +280,7 @@ fn command(line: &str) {
         ("ping", _) => ping(name),
         ("fetch", _) => fetch(name, text),
         ("pkg", _) => pkg(name, text),
+        ("pin", _) => pin(name),
         ("exit", _) => exit(0),
         ("reboot", _) => report("reboot", Err(power(FS, POWER_RESTART))),
         ("poweroff", _) => report("poweroff", Err(power(FS, POWER_OFF))),
