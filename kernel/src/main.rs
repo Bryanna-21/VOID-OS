@@ -32,6 +32,8 @@ mod loader;
 #[cfg(target_os = "none")]
 mod mm;
 #[cfg(target_os = "none")]
+mod net;
+#[cfg(target_os = "none")]
 mod sched;
 #[cfg(target_os = "none")]
 mod selftest;
@@ -73,15 +75,35 @@ mod init {
             )),*]
         };
     }
-    static PROGRAMS: [(&[u8], &[u8]); 13] = programs!(
-        "init", "shell", "launcher", "selftest", "probe", "about", "files", "calc", "paint",
-        "notes", "clock", "settings", "system"
+    static PROGRAMS: [(&[u8], &[u8]); 16] = programs!(
+        "init",
+        "shell",
+        "launcher",
+        "selftest",
+        "probe",
+        "about",
+        "files",
+        "calc",
+        "paint",
+        "notes",
+        "clock",
+        "settings",
+        "system",
+        "bridgeline",
+        "store",
+        "guardian"
     );
 
     /// A package shipped with the system, to be installed by hand.
     static SAMPLE: (&[u8], &[u8]) = (
         b"sys/samples/dice.vpk",
         include_bytes!(concat!(env!("OUT_DIR"), "/dice.vpk")),
+    );
+
+    /// What EXILE Store offers until it is pointed at a server.
+    static CATALOG: (&[u8], &[u8]) = (
+        b"sys/store/catalog.txt",
+        include_bytes!("../store-catalog.txt"),
     );
 
     static RAM_MIB: AtomicUsize = AtomicUsize::new(0);
@@ -268,9 +290,10 @@ mod init {
             rights: all,
             offset: 0,
         };
-        // RIGHT_SYSTEM: init passes it on to the recovery shell and the launcher.
+        // RIGHT_SYSTEM and RIGHT_NET: init passes them on to the recovery shell and the
+        // launcher.
         let fs = Cap {
-            rights: all | RIGHT_SYSTEM,
+            rights: all | RIGHT_SYSTEM | RIGHT_NET,
             ..cap(Object::Fs)
         };
         let pid = loader::spawn_program(b"sys/init", 0, Some(fs), 5)?;
@@ -281,7 +304,7 @@ mod init {
                 .ok_or(KernelError::NotFound)?;
             // RIGHT_CONTROL is what lets the launcher watch for the close gesture.
             init.caps.insert(Cap {
-                rights: all | RIGHT_CONTROL | RIGHT_SYSTEM,
+                rights: all | RIGHT_CONTROL | RIGHT_SYSTEM | RIGHT_NET,
                 ..cap(Object::Display)
             })?;
         }
@@ -337,10 +360,12 @@ mod init {
                 fatal("no filesystem");
             }
         }
+        crate::net::init(&info);
         for (name, data) in PROGRAMS {
             install(name, data);
         }
         install(SAMPLE.0, SAMPLE.1);
+        install(CATALOG.0, CATALOG.1);
 
         match test {
             Some(entry) => {

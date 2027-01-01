@@ -46,7 +46,9 @@ struct L1([u32; 4096]);
 #[derive(Clone, Copy)]
 struct L2([u32; 256]);
 static mut KERNEL_L1: L1 = L1([0; 4096]);
-static mut IMAGE_L2: L2 = L2([0; 256]);
+/// Second-level tables for the megabytes that hold the kernel image.
+const IMAGE_MIB: usize = 2;
+static mut IMAGE_L2: [L2; IMAGE_MIB] = [L2([0; 256]); IMAGE_MIB];
 static mut STACK_L2: [L2; 2] = [L2([0; 256]); 2];
 const _: () = assert!(MAX_THREADS * 32768 <= 2 << 20);
 const SCTLR_BITS: u32 = 1 | 1 << 2 | 1 << 11 | 1 << 12 | 1 << 19 | 1 << 20; // M C Z I WXN UWXN
@@ -76,7 +78,7 @@ fn ttbr(root: u64) -> u32 {
 }
 
 /// Build the kernel's identity map (0..1 GiB Device sections, then RAM) and turn the MMU
-/// on. The first MiB (the image) uses 4 KiB pages: text R-X, rodata R--, else RW-.
+/// on. The first 2 MiB (the image) use 4 KiB pages: text R-X, rodata R--, else RW-.
 pub fn mmu_init(mem_base: u64, mem_size: u64) -> Result<u64, &'static str> {
     if mem_base != RAM_BASE {
         return Err("unsupported RAM base");
@@ -95,15 +97,15 @@ pub fn mmu_init(mem_base: u64, mem_size: u64) -> Result<u64, &'static str> {
             let pa = i as u64 * MIB;
             *e = if pa < RAM_BASE {
                 pt32::section(pa as u32, Kind::Device)
-            } else if pa == RAM_BASE {
-                pt32::table(l2.0.as_ptr() as usize as u32)
+            } else if pa < RAM_BASE + IMAGE_MIB as u64 * MIB {
+                pt32::table(l2[((pa - RAM_BASE) / MIB) as usize].0.as_ptr() as usize as u32)
             } else if pa < RAM_BASE + size {
                 pt32::section(pa as u32, Kind::Data)
             } else {
                 0
             };
         }
-        for (p, e) in l2.0.iter_mut().enumerate() {
+        for (p, e) in l2.iter_mut().flat_map(|t| t.0.iter_mut()).enumerate() {
             let pa = RAM_BASE + p as u64 * PAGE;
             let kind = if pa >= ts && pa < te {
                 Kind::Text

@@ -31,7 +31,7 @@ const USAGE: &str = "usage: cargo xtask <command>
   qemu ARCH [shell|gui] [QEMU ARGS]  boot in QEMU; without a mode, run the self-test
   mkimg ARCH [--out FILE] [--key PEM]   boot disk with the built kernel in slot A
   package-zip [--out FILE] [--key PEM]  kernels, bootloaders and boot disks in one zip
-  pack ARCH ELF OUT NAME LABEL VERSION [data] [files] [--key PEM]  make an app package
+  pack ARCH ELF OUT NAME LABEL VERSION [data] [files] [net] [--key PEM]  make an app package
   appkey PEM                         the value of VOID_PACKAGE_KEY for a signing key
 Environment for build: VOID_PACKAGE_KEY=hex makes the kernel install only signed packages;
 VOID_SIGNING_KEY=PEM signs the sample package.
@@ -144,9 +144,23 @@ fn bare(command: &mut Command, arch: Arch, std: &str) {
 
 // ---- build ------------------------------------------------------------------------
 
-const PROGRAMS: [&str; 13] = [
-    "init", "shell", "launcher", "selftest", "probe", "about", "files", "calc", "paint", "notes",
-    "clock", "settings", "system",
+const PROGRAMS: [&str; 16] = [
+    "init",
+    "shell",
+    "launcher",
+    "selftest",
+    "probe",
+    "about",
+    "files",
+    "calc",
+    "paint",
+    "notes",
+    "clock",
+    "settings",
+    "system",
+    "bridgeline",
+    "store",
+    "guardian",
 ];
 
 fn objcopy() -> Result<OsString> {
@@ -325,6 +339,7 @@ fn pack_command(args: &[String]) -> Result<()> {
         match a.as_str() {
             "data" => permissions |= package_format::PERM_DATA,
             "files" => permissions |= package_format::PERM_FILES,
+            "net" => permissions |= package_format::PERM_NET,
             "--key" => key = Some(PathBuf::from(rest.next().ok_or("--key needs a value")?)),
             _ => return Err(format!("unknown option {a:?}")),
         }
@@ -501,9 +516,7 @@ fn qemu(arch: Arch, mut args: &[String]) -> Result<()> {
     if disk.is_empty() && mode == Some("gui") {
         disk = "nebula-disk.img".into();
     }
-    if !disk.is_empty() || mode == Some("gui") {
-        c.args(["-global", "virtio-mmio.force-legacy=false"]);
-    }
+    c.args(["-global", "virtio-mmio.force-legacy=false"]);
     if !disk.is_empty() {
         let path = root().join(&disk);
         if !path.exists() {
@@ -517,6 +530,9 @@ fn qemu(arch: Arch, mut args: &[String]) -> Result<()> {
         ])
         .args(["-device", "virtio-blk-device,drive=d0"]);
     }
+    // A network card on QEMU's own private network: 10.0.2.2 is this machine.
+    c.args(["-netdev", "user,id=n0"])
+        .args(["-device", "virtio-net-device,netdev=n0"]);
     match mode {
         Some("gui") => {
             c.args(["-device", "virtio-gpu-device,xres=480,yres=800"])

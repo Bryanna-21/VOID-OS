@@ -13,8 +13,11 @@ pub mod calc;
 #[path = "../../../kernel/src/calendar.rs"]
 pub mod calendar;
 pub mod edit;
+pub mod html;
+pub mod http;
 pub mod io;
 pub mod log;
+pub mod net;
 #[path = "../../../kernel/src/package.rs"]
 pub mod package;
 pub mod packages;

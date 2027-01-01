@@ -28,6 +28,6 @@ SECTIONS
     }
     __kernel_end = .;
     __image_size = __kernel_end - __kernel_start;
-    ASSERT(__kernel_end <= 0x40100000, "image must fit in the first 1 MiB of RAM")
+    ASSERT(__kernel_end <= 0x40200000, "image must fit in the first 2 MiB of RAM")
     /DISCARD/ : { *(.eh_frame*) *(.comment) *(.note*) }
 }

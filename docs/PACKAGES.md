@@ -1,5 +1,7 @@
 # App packages
 
+`.vpk` stands for **VOID Package**, as `.apk` is Android's and `.ipa` is Apple's on iOS.
+
 An app can be installed without rebuilding the OS. It comes as one `.vpk` file.
 
 ## Install and remove
@@ -29,6 +31,7 @@ cargo xtask pack aarch64 name.elf name.vpk name LABEL 1 data
 | version | a number from 1; a lower one never replaces a higher one |
 | `data` | the app keeps one file, `data/<name>` |
 | `files` | the app may read and change every file outside `sys/` |
+| `net` | the app may use the network, unless Guardian keeps it off |
 
 A package is for one processor: pack `aarch64` and `armv7` separately.
 
@@ -56,7 +59,8 @@ so an app cannot be given more permissions after it is signed.
 ## Limits
 
 - Four installed apps at once: that is what the home screen has room for.
-- No repository, download or dependencies; no list of revoked keys.
+- No dependencies and no list of revoked keys. EXILE Store installs from a catalog
+  (`name|LABEL|version|summary|location` to a line) on this machine or an http server.
 - One signing key, fixed when the kernel is built.
 - An app is one program. There are no icons, translations or other bundled files.
 - A power cut during an update can leave the app missing; install it again.

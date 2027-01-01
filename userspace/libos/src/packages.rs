@@ -2,6 +2,9 @@
 use crate::package::{HEADER, Manifest};
 use crate::{NAME_MAX, close, list, open, read};
 
+/// The list the kernel keeps for Guardian.
+const GUARD_LIST: &str = "sys/guard";
+
 /// The header of the package in `path`.
 pub fn manifest(fs: usize, path: &str) -> Option<Manifest> {
     let file = open(fs, path, 0);
@@ -29,10 +32,29 @@ pub fn each_file(fs: usize, mut f: impl FnMut(&str)) {
 }
 
 /// What the permissions mean, one short line each.
-pub fn describe_permissions(bits: u32) -> [Option<&'static str>; 2] {
-    use crate::package::{PERM_DATA, PERM_FILES};
+pub fn describe_permissions(bits: u32) -> [Option<&'static str>; 3] {
+    use crate::package::{PERM_DATA, PERM_FILES, PERM_NET};
     [
         (bits & PERM_DATA != 0).then_some("KEEP A FILE OF ITS OWN"),
         (bits & PERM_FILES != 0).then_some("READ AND CHANGE ALL FILES"),
+        (bits & PERM_NET != 0).then_some("USE THE NETWORK"),
     ]
+}
+
+/// True if Guardian keeps the app of this name off the network. If the list cannot be
+/// read, every app is.
+pub fn blocked(fs: usize, name: &str) -> bool {
+    let mut list = [0u8; 4096];
+    let mut len = 0;
+    let read = crate::io::read_file(fs, GUARD_LIST, |piece| {
+        let n = piece.len().min(list.len() - len);
+        list[len..len + n].copy_from_slice(&piece[..n]);
+        len += n;
+    });
+    match read {
+        Ok(()) => list[..len]
+            .split(|&b| b == b'\n')
+            .any(|n| n == name.as_bytes()),
+        Err(e) => e != crate::E_NOENT,
+    }
 }

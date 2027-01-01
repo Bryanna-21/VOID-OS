@@ -1,6 +1,7 @@
 //! System call numbers to handlers.
 use super::Out;
 use super::handlers::*;
+use super::net::*;
 use nebula_core::abi::*;
 use nebula_core::error::Result;
 
@@ -13,7 +14,7 @@ pub struct Entry {
     pub user_only: bool,
 }
 
-const COUNT: usize = SYS_UNINSTALL + 1;
+const COUNT: usize = SYS_GUARD + 1;
 
 static TABLE: [Option<Entry>; COUNT] = {
     const fn any(handler: Handler) -> Option<Entry> {
@@ -62,6 +63,15 @@ static TABLE: [Option<Entry>; COUNT] = {
     t[SYS_POWER] = user(sys_power);
     t[SYS_INSTALL] = user(sys_install);
     t[SYS_UNINSTALL] = user(sys_uninstall);
+    t[SYS_NET_STATUS] = user(sys_net_status);
+    t[SYS_SOCKET] = user(sys_socket);
+    t[SYS_CONNECT] = user(sys_connect);
+    t[SYS_SEND_NET] = user(sys_send_net);
+    t[SYS_RECV_NET] = user(sys_recv_net);
+    t[SYS_SOCKET_CLOSE] = user(sys_socket_close);
+    t[SYS_RESOLVE] = user(sys_resolve);
+    t[SYS_PING] = user(sys_ping);
+    t[SYS_GUARD] = user(sys_guard);
     t
 };
 

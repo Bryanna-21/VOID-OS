@@ -4,3 +4,4 @@ pub mod pci;
 pub mod rtc;
 pub mod virtio;
 pub mod virtio_blk;
+pub mod virtio_net;

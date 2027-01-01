@@ -3,6 +3,7 @@ use crate::arch;
 use crate::fs::storage;
 use alloc::format;
 use alloc::vec::Vec;
+use nebula_core::abi::{GUARD_ALLOW, GUARD_BLOCK, GUARD_LIST, GUARD_VERIFY};
 use nebula_core::error::{KernelError, Result};
 use nebula_core::package::{self, HEADER, Manifest};
 use nebula_core::{ed25519, elf, sha256};
@@ -162,7 +163,63 @@ pub fn uninstall(name: &[u8]) -> Result<()> {
     let fs = storage::fs();
     fs.remove(format!("{}{name}", package::DIR).as_bytes())?;
     remove_if_there(format!("{}{name}", package::DATA_DIR).as_bytes())?;
+    // A later app of the same name starts with no decision made about it.
+    set_blocked(name, false)?;
     fs.flush()?;
     kprintln!("apps: removed {name}");
     Ok(())
+}
+
+/// Rewrite the list of apps kept off the network with `name` on it or not.
+fn set_blocked(name: &str, blocked: bool) -> Result<()> {
+    let fs = storage::fs();
+    let mut list = match read_file(GUARD_LIST, 4096) {
+        Ok(list) => list,
+        Err(KernelError::NotFound) => Vec::new(),
+        Err(e) => return Err(e),
+    };
+    let listed = list.split(|&b| b == b'\n').any(|n| n == name.as_bytes());
+    if listed == blocked {
+        return Ok(());
+    }
+    if blocked {
+        list.extend_from_slice(name.as_bytes());
+        list.push(b'\n');
+    } else {
+        list = list
+            .split(|&b| b == b'\n')
+            .filter(|n| !n.is_empty() && *n != name.as_bytes())
+            .flat_map(|n| n.iter().copied().chain(*b"\n"))
+            .collect();
+    }
+    if list.len() > 4096 {
+        return Err(KernelError::NoSpace);
+    }
+    let file = fs.create(GUARD_LIST)?;
+    fs.truncate(file)?;
+    if fs.write(file, 0, &list)? != list.len() {
+        return Err(KernelError::NoSpace);
+    }
+    Ok(())
+}
+
+/// What the Guardian app may ask for. See `GUARD_*`.
+pub fn guard(what: usize, name: &[u8]) -> Result<()> {
+    let name = core::str::from_utf8(name).map_err(|_| KernelError::Invalid)?;
+    if !package::valid_name(name) {
+        return Err(KernelError::Invalid);
+    }
+    match what {
+        GUARD_VERIFY => {
+            let path = format!("{}{name}", package::DIR);
+            let image = read_file(path.as_bytes(), HEADER + package::MAX_PROGRAM)?;
+            verify(&image).map(drop)
+        }
+        GUARD_BLOCK | GUARD_ALLOW => {
+            set_blocked(name, what == GUARD_BLOCK)?;
+            storage::fs().flush()?;
+            Ok(())
+        }
+        _ => Err(KernelError::Invalid),
+    }
 }

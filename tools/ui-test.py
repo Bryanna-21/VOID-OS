@@ -23,22 +23,32 @@ BACKGROUND = (0x10, 0x16, 0x26)
 ACCENT = (0x7C, 0x5C, 0xFF)
 ICONS = [(0x2F, 0x80, 0xED), (0x27, 0xAE, 0x60), (0xF2, 0x99, 0x4A), (0xEB, 0x57, 0x57),
          (0x9B, 0x51, 0xE0),
-         (0x14, 0x9E, 0x9E), (0x60, 0x6A, 0x80), (0x8D, 0x6E, 0x63)]
+         (0x14, 0x9E, 0x9E), (0x60, 0x6A, 0x80), (0x8D, 0x6E, 0x63),
+         (0x00, 0xA8, 0xC6), (0xC2, 0x3B, 0x93), (0x33, 0x7A, 0x3A)]
 BANNER = (0x80, 0x20, 0x30)
 WHITE = (0xF0, 0xF4, 0xFF)
 
 # The same geometry as the programs in userspace/.
 TOP, BOTTOM = 44, 72
 BODY = H - TOP - BOTTOM
-ABOUT, FILES, CALC, PAINT, NOTES, CLOCK, SETTINGS, SYSTEM, DICE = range(9)
-NAMES = ["ABOUT", "FILES", "CALC", "PAINT", "NOTES", "CLOCK", "SETTINGS", "SYSTEM", "DICE"]
+(ABOUT, FILES, CALC, PAINT, NOTES, CLOCK, SETTINGS, SYSTEM,
+ BRIDGELINE, STORE, GUARDIAN, DICE) = range(12)
+NAMES = ["ABOUT", "FILES", "CALC", "PAINT", "NOTES", "CLOCK", "SETTINGS", "SYSTEM",
+         "BRIDGELINE", "STORE", "GUARDIAN", "DICE"]
+
+
+# Room above the icons for the launcher's search bar.
+SEARCH = 48
+SEARCH_BAR = (20, TOP + 6, W - 40, 36)
 
 
 def icon(i):
-    side = min(W // 4, BODY // 4)
+    """Eleven apps are built in, so there are four rows with or without one installed."""
+    rows, body = 4, BODY - SEARCH
+    side = min(W // 4, (body - rows * 28) // rows)
     gap = (W - 3 * side) // 4
-    down = min(gap, (BODY - 3 * side) // 4)
-    return (gap + (i % 3) * (side + gap), TOP + down + (i // 3) * (side + down), side, side)
+    down = min(gap, (body - rows * side) // (rows + 1))
+    return (gap + (i % 3) * (side + gap), TOP + SEARCH + down + (i // 3) * (side + down), side, side)
 
 
 def calc_key(label):
@@ -286,7 +296,7 @@ def apps(t):
     m.wait_line("launcher: ready")
     t.check("the kernel found the screen and touch input"
             if f"display: {W}x{H}, touch" in m.serial() else "home screen started")
-    t.check("home screen shows eight apps", m.until("no home screen", home_shown), "home.png")
+    t.check("home screen shows eleven apps", m.until("no home screen", home_shown), "home.png")
 
     first_about = t.open(ABOUT)
     t.check("ABOUT runs as its own process", first_about, "about.png")
@@ -704,16 +714,29 @@ def action(i):
 
 
 def open_file(m, wanted):
-    """Tap rows of the file list until the file whose name matches is open."""
-    for row in range(FILE_ROWS):
-        before = m.serial().count("files: opened ")
-        m.tap((20, TOP + 24 + row * 30, 200, 14))
-        m.wait_line("files: opened ", before + 1)
-        time.sleep(0.3)
-        name = re.findall(r"files: opened (\S+)", m.serial())[-1]
-        if re.fullmatch(wanted, name):
-            return name
-        m.tap(action(3))
+    """Tap rows of the file list, a screen at a time, until the file whose name matches
+    is open."""
+    # Start from the top.
+    for _ in range(2):
+        m.point(240, TOP + 30, True)
+        m.point(240, 760)
+        m.point(240, 760, False)
+    for _ in range(3):
+        for row in range(FILE_ROWS):
+            before = m.serial().count("files: opened ")
+            m.tap((20, TOP + 24 + row * 30, 200, 14))
+            m.wait_line("files: opened ", before + 1)
+            time.sleep(0.3)
+            name = re.findall(r"files: opened (\S+)", m.serial())[-1]
+            if re.fullmatch(wanted, name):
+                return name
+            m.tap(action(3))
+            time.sleep(0.3)
+        # The next ten rows.
+        m.point(240, 600, True)
+        m.point(240, 450)
+        m.point(240, 300)
+        m.point(240, 300, False)
         time.sleep(0.3)
     raise Failure(f"no file matching {wanted} in the list")
 

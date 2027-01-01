@@ -1,0 +1,44 @@
+PASS net
+PASS ping 10.0.2.2
+PASS ping
+PASS fetch http://10.0.2.2:PORT/a.txt
+PASS fetch http://10.0.2.2:PORT/moved
+PASS fetch http://10.0.2.2:PORT/loop
+PASS fetch http://10.0.2.2:PORT/chunked
+PASS fetch http://10.0.2.2:PORT/large.txt home/large
+PASS cat home/large
+PASS fetch http://10.0.2.2:PORT/huge.bin home/huge
+PASS fetch http://10.0.2.2:PORT/none home/x
+PASS cat home/x
+PASS fetch http://10.0.2.2:PORT/a.txt sys/shell
+PASS fetch https://10.0.2.2/
+PASS fetch http://10.0.2.2:34365/
+PASS fetch ftp://10.0.2.2/
+PASS fetch http://10.0.2.2:PORT/a.txt
+PASS fetch http://10.0.2.2:PORT/a.txt
+PASS fetch http://10.0.2.2:PORT/a.txt
+PASS fetch http://10.0.2.2:PORT/a.txt
+PASS fetch http://10.0.2.2:PORT/a.txt
+PASS fetch http://10.0.2.2:PORT/a.txt
+PASS fetch http://10.0.2.2:PORT/a.txt
+PASS fetch http://10.0.2.2:PORT/a.txt
+PASS fetch http://10.0.2.2:PORT/a.txt
+PASS fetch http://10.0.2.2:PORT/a.txt
+PASS fetch http://10.0.2.2:PORT/a.txt
+PASS fetch http://10.0.2.2:PORT/a.txt
+PASS BridgeLine loads a typed address
+PASS and follows a link
+PASS BACK returns to the page before
+PASS a page can be bookmarked
+PASS Store shows the built-in catalog
+PASS it downloads an app and asks first
+PASS and installs it from the web server
+PASS the downloaded app runs
+PASS Guardian lists what may use the network
+PASS it verifies an installed app
+PASS it takes the network away from an app
+PASS the kernel then refuses it
+PASS and gets it back when allowed
+PASS the launcher searches as you type
+PASS and opens what was found
+network tests (aarch64): all passed

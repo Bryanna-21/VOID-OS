@@ -263,6 +263,14 @@ pub fn sys_uninstall(a: Args) -> Result<Out> {
     value(0)
 }
 
+pub fn sys_guard(a: Args) -> Result<Out> {
+    cap(a[0], RIGHT_SYSTEM)?;
+    let mut namebuf = [0u8; NAME_MAX];
+    let name = name_arg(a[2], a[3], &mut namebuf)?;
+    apps::guard(a[1], name)?;
+    value(0)
+}
+
 pub fn sys_map(a: Args) -> Result<Out> {
     let p = process()?;
     let pages = a[0] as u64;

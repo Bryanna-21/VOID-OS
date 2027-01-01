@@ -141,6 +141,7 @@ pub fn exit(status: usize) {
         for c in p.caps.iter() {
             endpoints().release(c);
         }
+        crate::net::release(p.pid);
         // Leave the address space before freeing it.
         arch::activate(0);
         cpu::forget_space(arch::cpu());
