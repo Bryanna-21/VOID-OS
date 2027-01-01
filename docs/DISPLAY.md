@@ -31,7 +31,7 @@ A frozen app that is closed this way saves nothing.
 | Paint | `paint.rs` | nothing |
 | Notes | `notes.rs` | three files, `home/note`, `home/note2`, `home/note3`; up to 2000 characters each |
 | Clock | `clock.rs` | nothing |
-| Settings | `settings.rs` | the settings file |
+| Settings | `settings.rs` | the settings file, and setting the screen lock's PIN |
 | System | `system.rs` | running programs, the system log (read only), installing and removing apps, reading all files to find packages, restart and power off |
 | BridgeLine | `bridgeline.rs` | the network, reading files, its bookmarks |
 | EXILE Store | `store.rs` | the network, the files, installing apps |
@@ -57,6 +57,27 @@ Files can read and write every other file, but cannot pass that access to anothe
 
 Notes has three notes, chosen with the tabs at the top. Changing tabs saves first. There are
 three because a program receives at most four handles when it starts.
+
+## Screen lock
+
+SETTINGS, then LOCK PIN, sets a PIN of 4 to 8 digits, changes it or removes it. Changing or
+removing needs the present PIN. With a PIN set the screen locks:
+
+- when the system starts,
+- when LOCK is tapped beside the search bar,
+- after a minute without a touch on the home screen.
+
+An app that is open is not locked over: the minute counts only on the home screen.
+
+After five wrong PINs in a row there is a wait of 30 seconds before the next try, doubling
+up to 15 minutes. Restarting does not skip it.
+
+The kernel keeps a salted hash in `sys/lock`. No program can read, change or copy that
+file. A damaged record keeps the screen locked.
+
+**Forgotten PIN:** type `pin reset` in the recovery shell on the serial console. Anyone who
+can use that console can do the same, and can read the files, so the lock protects the
+screen only.
 
 ## System and Settings
 
@@ -87,7 +108,8 @@ instead: see `PACKAGES.md`.
 | Drawing and font, touch events, keyboard, calculator | `kernel/src/gfx.rs`, `touch.rs`; `userspace/libos/src/edit.rs`, `calc.rs` |
 | App toolkit (bars, buttons, launching) | `userspace/libos/src/ui.rs` |
 | Launcher | `userspace/launcher/src/main.rs` |
-| Automated screen test | `tools/ui-test.py aarch64 --shots screenshots` |
+| Number pad, PIN rules, PIN record | `userspace/libos/src/pinpad.rs`; `kernel/src/pinlock.rs`, `screenlock.rs` |
+| Automated screen tests | `tools/ui-test.py aarch64 --shots screenshots`, `tools/lock-test.py` |
 
 ## Permissions
 
@@ -113,6 +135,7 @@ and the date and time, and saves at once; other screens follow when it is left.
 - QEMU's virtio devices only. A phone's screen and touch panel need their own drivers.
 - If the launcher itself freezes, nothing closes it. The serial shell still works.
 - One app at a time: no background apps and no app switcher.
+- The screen lock does not encrypt anything, and does not lock over an open app.
 - A Paint drawing is gone when you leave the app. A note is saved when you press HOME, so
   it is lost if the machine is switched off while Notes is open.
 - Both drivers are polled, and copying a full frame holds the kernel lock.

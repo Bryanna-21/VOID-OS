@@ -25,6 +25,7 @@ jobs:
             bash scripts/ci-run.sh "Shell tests $a" python3 tools/shell-test.py "$a"
             bash scripts/ci-run.sh "Disk tests $a" python3 tools/disk-test.py "$a"
             bash scripts/ci-run.sh "Screen tests $a" python3 tools/ui-test.py "$a"
+            bash scripts/ci-run.sh "Lock tests $a" python3 tools/lock-test.py "$a"
             bash scripts/ci-run.sh "Package tests $a" python3 tools/package-test.py "$a"
             bash scripts/ci-run.sh "Network tests $a" python3 tools/net-test.py "$a"
           done

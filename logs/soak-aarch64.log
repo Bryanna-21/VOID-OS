@@ -1,11 +1,11 @@
-round 1: 255156 pages free
-round 2: 255156 pages free
-round 3: 255156 pages free
-round 4: 255156 pages free
-round 5: 255156 pages free
-round 6: 255156 pages free
-round 7: 255156 pages free
-round 8: 255156 pages free
-round 9: 255156 pages free
-round 10: 255156 pages free
-soak test (aarch64): 10 rounds passed in 124 s
+round 1: 255153 pages free
+round 2: 255153 pages free
+round 3: 255153 pages free
+round 4: 255153 pages free
+round 5: 255153 pages free
+round 6: 255153 pages free
+round 7: 255153 pages free
+round 8: 255153 pages free
+round 9: 255153 pages free
+round 10: 255153 pages free
+soak test (aarch64): 10 rounds passed in 122 s

@@ -1,0 +1,28 @@
+PASS SETTINGS offers a screen lock
+PASS two different new PINs are not accepted
+PASS a PIN is set from SETTINGS
+PASS LOCK locks the screen
+PASS nothing opens from the lock screen
+PASS a wrong PIN is refused
+PASS the right PIN unlocks
+PASS a restart locks the screen
+PASS after five wrong PINs even the right one must wait
+PASS restarting does not skip the wait
+PASS the right PIN works once the wait is over
+PASS an untouched home screen locks itself after a minute
+PASS changing the PIN needs the present one
+PASS only the new PIN unlocks
+PASS removing the PIN takes the lock away
+PASS and it stays away after a restart
+PASS console: cat sys/lock: permission denied
+PASS console: cp sys/lock home/stolen: permission denied
+PASS console: cat home/stolen: not found
+PASS console: write sys/lock x: system files are protected
+PASS console: rm sys/lock: system files are protected
+PASS console: mv sys/lock home/stolen: system files are protected
+PASS console: cat sys//lock: not found
+PASS console: pin: a PIN is set
+PASS the console can remove a forgotten PIN, and the screen opens
+PASS a damaged record keeps the screen locked
+PASS and the console recovers it
+lock tests (armv7): all passed

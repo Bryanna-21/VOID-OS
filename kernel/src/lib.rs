@@ -22,6 +22,7 @@ pub mod heap;
 pub mod ipc;
 pub mod netstack;
 pub mod package;
+pub mod pinlock;
 #[path = "mm/pt.rs"]
 pub mod pt;
 #[path = "mm/pt32.rs"]

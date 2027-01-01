@@ -14,7 +14,7 @@ networking, with no third-party crates.
 | Filesystems | NebFS as root; FAT32 and ext2 volumes, also in GPT or MBR partitions, under `mnt/` |
 | Bootloader | A/B slots with automatic fallback, SHA-256 checks and optional Ed25519 signatures; see `docs/BOOTLOADER.md` |
 | Networking | virtio-net, DHCP, DNS, TCP and HTTP in QEMU; see `docs/NETWORK.md` |
-| Screen and touch | virtio display and tablet; see `docs/DISPLAY.md` |
+| Screen and touch | virtio display and tablet, and a PIN screen lock; see `docs/DISPLAY.md` |
 | Userspace | `init`, a serial recovery shell, a launcher with search, and About, Files, Calc, Paint, Notes, Clock, Settings, System, BridgeLine, EXILE Store and Guardian, plus installable packages (`docs/PACKAGES.md`), each its own process |
 | Drivers | PCIe, SD and UFS used by the kernel; touch, power, buses and others tested only in simulation, see `docs/ARCHITECTURE.md` |
 | Workflows | Checks and boot tests on every push, nightly matrix, tagged releases |
@@ -38,6 +38,7 @@ scripts/check.sh              # format, lint, host tests; run before pushing
 cargo xtask                   # the tool behind the three scripts above; lists its commands
 python3 tools/ui-test.py aarch64     # tap the screen automatically
 python3 tools/shell-test.py aarch64  # drive init and the shell
+python3 tools/lock-test.py aarch64   # the screen lock and its PIN
 tools/boot-test.sh aarch64    # bootloader scenarios
 python3 tools/disk-test.py aarch64   # FAT32, ext2 and partitions, on virtio, SD and UFS
 ./matrix.sh                   # CPUs, RAM sizes, core counts

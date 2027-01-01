@@ -1,7 +1,8 @@
-//! Change how the system behaves. It is given the settings file and the screen, nothing
-//! else. The launcher applies the file when this app ends.
+//! Change how the system behaves. It is given the settings file, and the screen with the
+//! right to change the screen lock's PIN. The launcher applies the file when this app ends.
 #![cfg_attr(target_os = "none", no_std, no_main)]
 use libos::gfx::Rect;
+use libos::pinpad::{self, Pin};
 use libos::settings::{SIZE, Settings, zone_name};
 use libos::ui::{self, Screen, TOP, Text, Ui};
 use libos::*;
@@ -9,7 +10,63 @@ use libos::*;
 /// The time zone moves by this many minutes.
 const STEP: i32 = 30;
 
+/// Where the screen lock's page is.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Step {
+    Menu,
+    /// Typing the present PIN, to change it or to remove it.
+    Present {
+        remove: bool,
+    },
+    New,
+    Again,
+}
+
+#[derive(Clone, Copy)]
+struct LockPage {
+    step: Step,
+    /// What is being typed.
+    pin: Pin,
+    present: Pin,
+    new: Pin,
+    message: &'static [u8],
+}
+
+impl LockPage {
+    fn at(step: Step, message: &'static [u8]) -> LockPage {
+        LockPage {
+            step,
+            pin: Pin::default(),
+            present: Pin::default(),
+            new: Pin::default(),
+            message,
+        }
+    }
+}
+
+/// The buttons of the screen lock's menu.
+fn lock_item(ui: &Ui, i: usize) -> Rect {
+    Rect {
+        x: 20,
+        y: TOP + 90 + i * 70,
+        w: ui.width - 40,
+        h: 56,
+    }
+}
+
+/// On the first page, the way to the screen lock.
+fn lock_pin_button(ui: &Ui) -> Rect {
+    Rect {
+        x: ui.width - 180,
+        y: TOP + 8,
+        w: 160,
+        h: 44,
+    }
+}
+
 struct App {
+    display: usize,
+    lock: Option<LockPage>,
     file: usize,
     settings: Settings,
     /// The shift the system was using when this app started.
@@ -118,12 +175,134 @@ impl App {
     }
 }
 
+impl App {
+    /// The menu's buttons: what each says and where it leads (`None` is BACK).
+    fn lock_menu(&self) -> &'static [(&'static str, Option<Step>)] {
+        if pin_status(self.display) == 0 {
+            &[("SET PIN", Some(Step::New)), ("BACK", None)]
+        } else {
+            &[
+                ("CHANGE PIN", Some(Step::Present { remove: false })),
+                ("REMOVE PIN", Some(Step::Present { remove: true })),
+                ("BACK", None),
+            ]
+        }
+    }
+
+    fn draw_lock_page(&mut self, ui: &mut Ui, page: LockPage) {
+        let prompt: &[u8] = match page.step {
+            Step::Menu => {
+                let set = pin_status(self.display) != 0;
+                ui.line(0, ui::ACCENT, b"SCREEN LOCK");
+                ui.line(1, ui::WHITE, if set { b"A PIN IS SET" } else { b"NO PIN" });
+                for (i, (label, _)) in self.lock_menu().iter().enumerate() {
+                    ui.button(lock_item(ui, i), ui::PANEL, label.as_bytes(), 2);
+                }
+                ui.line(10, ui::ACCENT, page.message);
+                return;
+            }
+            Step::Present { .. } => b"PRESENT PIN",
+            Step::New => b"NEW PIN, 4 TO 8 DIGITS",
+            Step::Again => b"NEW PIN AGAIN",
+        };
+        pinpad::draw(ui, prompt, page.message, &page.pin);
+        ui.button(pinpad::below(ui), ui::PANEL, b"CANCEL", 2);
+    }
+
+    fn lock_button_at(&self, ui: &Ui, page: LockPage, x: usize, y: usize) -> Option<Rect> {
+        if page.step == Step::Menu {
+            return (0..self.lock_menu().len())
+                .map(|i| lock_item(ui, i))
+                .find(|r| r.contains(x, y));
+        }
+        if pinpad::below(ui).contains(x, y) {
+            return Some(pinpad::below(ui));
+        }
+        pinpad::key_at(ui, x, y).map(|i| pinpad::key(ui, i))
+    }
+
+    fn lock_press(&mut self, ui: &Ui, mut page: LockPage, pressed: Rect) {
+        if page.step == Step::Menu {
+            let menu = self.lock_menu();
+            let Some(i) = (0..menu.len()).find(|&i| lock_item(ui, i) == pressed) else {
+                return;
+            };
+            self.lock = menu[i].1.map(|step| LockPage::at(step, b""));
+            return;
+        }
+        if pressed == pinpad::below(ui) {
+            self.lock = Some(LockPage::at(Step::Menu, b""));
+            return;
+        }
+        let Some(i) = pinpad::key_of(ui, pressed) else {
+            return;
+        };
+        if !page.pin.tap(i) {
+            self.lock = Some(page);
+            return;
+        }
+        let typed = page.pin;
+        page.pin.clear();
+        self.lock = Some(match page.step {
+            Step::Menu => page,
+            Step::Present { remove } => match pin_check(self.display, typed.get()) {
+                0 if remove => self.save_pin(typed.get(), b"", b"PIN REMOVED"),
+                0 => LockPage {
+                    step: Step::New,
+                    present: typed,
+                    message: b"",
+                    ..page
+                },
+                E_PERM => LockPage {
+                    message: b"WRONG PIN",
+                    ..page
+                },
+                E_AGAIN => LockPage {
+                    message: b"TOO MANY TRIES: WAIT",
+                    ..page
+                },
+                _ => LockPage::at(Step::Menu, b"COULD NOT CHECK"),
+            },
+            Step::New => LockPage {
+                step: Step::Again,
+                new: typed,
+                message: b"",
+                ..page
+            },
+            Step::Again if typed.get() == page.new.get() => {
+                self.save_pin(page.present.get(), typed.get(), b"PIN SET")
+            }
+            Step::Again => LockPage {
+                step: Step::New,
+                message: b"THE TWO PINS DIFFER",
+                ..page
+            },
+        });
+    }
+
+    /// Back to the menu, saying how it went.
+    fn save_pin(&mut self, present: &[u8], new: &[u8], done: &'static [u8]) -> LockPage {
+        if pin_set(self.display, present, new) != 0 {
+            return LockPage::at(Step::Menu, b"COULD NOT SAVE");
+        }
+        println!(
+            "settings: PIN {}",
+            if new.is_empty() { "removed" } else { "set" }
+        );
+        LockPage::at(Step::Menu, done)
+    }
+}
+
 impl Screen for App {
     fn title(&self) -> &'static [u8] {
         b"SETTINGS"
     }
 
     fn draw(&mut self, ui: &mut Ui) {
+        if let Some(page) = self.lock {
+            self.draw_lock_page(ui, page);
+            return;
+        }
         if self.setting_time {
             self.draw_time_page(ui);
             if self.failed {
@@ -132,6 +311,7 @@ impl Screen for App {
             return;
         }
         let s = self.settings;
+        ui.button(lock_pin_button(ui), ui::PANEL, b"LOCK PIN", 2);
         ui.line(0, ui::ACCENT, b"TIME ZONE");
         ui.line(1, ui::WHITE, zone_name(s.zone).get());
         ui.button(button(ui, 0), ui::PANEL, b"EARLIER", 2);
@@ -153,16 +333,30 @@ impl Screen for App {
     }
 
     fn button_at(&self, ui: &Ui, x: usize, y: usize) -> Option<Rect> {
+        if let Some(page) = self.lock {
+            return self.lock_button_at(ui, page, x, y);
+        }
         if self.setting_time {
             (0..8)
                 .map(|i| time_button(ui, i))
                 .find(|r| r.contains(x, y))
         } else {
-            (0..4).map(|i| button(ui, i)).find(|r| r.contains(x, y))
+            (0..4)
+                .map(|i| button(ui, i))
+                .chain([lock_pin_button(ui)])
+                .find(|r| r.contains(x, y))
         }
     }
 
     fn press(&mut self, ui: &mut Ui, pressed: Rect) {
+        if let Some(page) = self.lock {
+            self.lock_press(ui, page, pressed);
+            return;
+        }
+        if !self.setting_time && pressed == lock_pin_button(ui) {
+            self.lock = Some(LockPage::at(Step::Menu, b""));
+            return;
+        }
         let s = &mut self.settings;
         if self.setting_time {
             let Some(i) = (0..8).find(|&i| time_button(ui, i) == pressed) else {
@@ -207,6 +401,8 @@ fn main(count: usize) -> usize {
     };
     let settings = Settings::load(file);
     let mut app = App {
+        display,
+        lock: None,
         file,
         settings,
         applied: settings.shift,

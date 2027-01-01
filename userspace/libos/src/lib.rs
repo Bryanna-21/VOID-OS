@@ -21,6 +21,7 @@ pub mod net;
 #[path = "../../../kernel/src/package.rs"]
 pub mod package;
 pub mod packages;
+pub mod pinpad;
 pub mod settings;
 pub mod syscall;
 pub mod ui;

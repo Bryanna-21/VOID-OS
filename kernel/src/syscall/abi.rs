@@ -84,6 +84,25 @@ pub const SYS_RESOLVE: usize = 40;
 pub const SYS_PING: usize = 41;
 /// handle, GUARD_*, name, len. Needs RIGHT_SYSTEM.
 pub const SYS_GUARD: usize = 42;
+/// capability, LOCK_*, ptr, len: the screen lock. Needs RIGHT_LOCK; LOCK_RESET needs it on
+/// the filesystem. A wrong PIN is E_PERM, a try made too soon E_AGAIN, and a damaged
+/// record E_IO.
+pub const SYS_LOCK: usize = 43;
+/// -> 1 if a PIN is set, 0 if not.
+pub const LOCK_STATUS: usize = 0;
+/// The PIN.
+pub const LOCK_CHECK: usize = 1;
+/// -> seconds to wait before a PIN is looked at.
+pub const LOCK_WAIT: usize = 2;
+/// "old\nnew": the present PIN (empty if none) and the new one (empty to remove it).
+pub const LOCK_SET: usize = 3;
+/// Forget the PIN without knowing it. For the recovery console.
+pub const LOCK_RESET: usize = 4;
+/// A PIN is this many digits.
+pub const PIN_MIN: usize = 4;
+pub const PIN_MAX: usize = 8;
+/// Where the kernel keeps the PIN's hash. Programs may not even read it.
+pub const LOCK_FILE: &[u8] = b"sys/lock";
 /// Check an installed package again.
 pub const GUARD_VERIFY: usize = 0;
 /// Keep the app of that name off the network, or let it back.
@@ -118,6 +137,7 @@ pub const RIGHT_GRANT: u32 = 4; // may be passed to another process
 pub const RIGHT_CONTROL: u32 = 8; // display: close gesture, clock style
 pub const RIGHT_SYSTEM: u32 = 16; // see all processes, restart, power off
 pub const RIGHT_NET: u32 = 32; // use the network
+pub const RIGHT_LOCK: u32 = 64; // check and change the screen lock's PIN
 pub const NO_HANDLE: usize = 0xffff;
 /// Every program started with the filesystem (init, or a child given it) holds it here.
 pub const BOOT_HANDLE: usize = 0;
