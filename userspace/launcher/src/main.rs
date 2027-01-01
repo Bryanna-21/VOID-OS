@@ -1,8 +1,11 @@
-//! The launcher: shows the apps, starts one as its own process with only the permissions
-//! it needs, and comes back when it ends.
+//! EXILE Launcher: shows the apps, finds them by name, works out sums, starts an app as
+//! its own process with only the permissions it needs, and comes back when it ends.
 #![cfg_attr(target_os = "none", no_std, no_main)]
-use libos::gfx::Rect;
-use libos::package::{self, MAX_INSTALLED, PERM_DATA, PERM_FILES};
+use libos::calc::Calc;
+use libos::edit::{self, Shift};
+use libos::gfx::{CELL, Rect};
+use libos::http::Address;
+use libos::package::{self, MAX_INSTALLED, PERM_DATA, PERM_FILES, PERM_NET};
 use libos::packages;
 use libos::settings;
 use libos::ui::{self, Screen, TOP, Text, Ui};
@@ -26,6 +29,12 @@ enum Needs {
     /// Seeing every process, reading the system log, installing and removing apps,
     /// restarting and powering off.
     System,
+    /// The web browser: the network, the files to read, and its bookmarks.
+    Browser,
+    /// The store: installing apps, the network and the files.
+    Store,
+    /// Guardian: managing permissions, and the files to read.
+    Guardian,
     /// An installed package: what its manifest asks for (`PERM_*`).
     Package(u32),
 }
@@ -75,7 +84,7 @@ fn installed(fs: usize) -> [Option<Installed>; MAX_INSTALLED] {
     found
 }
 
-const APPS: [App; 8] = [
+const APPS: [App; 11] = [
     App {
         name: "ABOUT",
         path: "sys/about",
@@ -124,18 +133,130 @@ const APPS: [App; 8] = [
         colour: 0x008d_6e63,
         needs: Needs::System,
     },
+    App {
+        name: "BRIDGELINE",
+        path: "sys/bridgeline",
+        colour: 0x0000_a8c6,
+        needs: Needs::Browser,
+    },
+    App {
+        name: "STORE",
+        path: "sys/store",
+        colour: 0x00c2_3b93,
+        needs: Needs::Store,
+    },
+    App {
+        name: "GUARDIAN",
+        path: "sys/guardian",
+        colour: 0x0033_7a3a,
+        needs: Needs::Guardian,
+    },
 ];
+
+/// The screen's rights for an app that asks for the network: without them if Guardian
+/// keeps it off.
+fn screen_rights(fs: usize, name: &str) -> u32 {
+    let all = RIGHT_READ | RIGHT_WRITE;
+    if packages::blocked(fs, name) {
+        println!("launcher: {name} is kept off the network");
+        all
+    } else {
+        all | RIGHT_NET
+    }
+}
 
 struct Home {
     held: Held,
     installed: [Option<Installed>; MAX_INSTALLED],
     /// Why the last app ended, if it did not end properly.
     notice: Option<(Text, &'static str)>,
+    /// What is being looked for, while searching.
+    query: Option<Address>,
+    shift: Shift,
 }
 
 impl Home {
     fn count(&self) -> usize {
         APPS.len() + self.installed.iter().flatten().count()
+    }
+
+    /// The places of the apps whose name matches what is typed.
+    fn found(&self) -> ([usize; FOUND], usize) {
+        let mut found = [0; FOUND];
+        let mut count = 0;
+        let query = self.query.unwrap_or_default();
+        for i in 0..self.count() {
+            let name = self.look(i).map_or("", |a| a.0);
+            if count < FOUND && matches(name.as_bytes(), query.as_str().as_bytes()) {
+                found[count] = i;
+                count += 1;
+            }
+        }
+        (found, count)
+    }
+
+    fn draw_search(&self, ui: &mut Ui) {
+        let query = self.query.unwrap_or_default();
+        let text = query.as_str().as_bytes();
+        let fits = (ui.width - 180) / (CELL * 2);
+        let shown = &text[text.len().saturating_sub(fits)..];
+        ui.canvas.text(20, TOP + 18, 2, ui::WHITE, shown);
+        ui.button(close_search(ui), ui::PANEL, b"CLOSE", 2);
+        let (found, count) = self.found();
+        for (row, &i) in found[..count].iter().enumerate() {
+            if let Some((name, colour)) = self.look(i) {
+                ui.button(found_row(ui, row), colour, name.as_bytes(), 2);
+            }
+        }
+        let mut row = count;
+        if let Some(answer) = sum(query.as_str()) {
+            let r = found_row(ui, row);
+            ui.canvas.text(r.x, r.y + 14, 2, ui::ACCENT, answer.get());
+            row += 1;
+        }
+        // Files are named but not opened from here: FILES does that.
+        packages::each_file(self.held.fs, |name| {
+            if row < FOUND && !name.starts_with("sys/") && matches(name.as_bytes(), text) {
+                let line = Text::of(format_args!("FILE {name}"));
+                let r = found_row(ui, row);
+                let fits = r.w / (CELL * 2);
+                let line = line.get();
+                ui.canvas
+                    .text(r.x, r.y + 14, 2, ui::GREY, &line[..line.len().min(fits)]);
+                row += 1;
+            }
+        });
+        ui::keyboard(ui, ui::keyboard_area(ui), self.shift);
+    }
+
+    /// Start the app in place `i` and note how it ended.
+    fn launch_app(&mut self, ui: &Ui, i: usize) {
+        let outcome = if let Some(app) = APPS.get(i) {
+            start(self.held, app, ui.home_button())
+                .map_err(|why| (Text::of(format_args!("{}", app.name)), why))
+        } else {
+            let Some(p) = self.installed[i - APPS.len()] else {
+                return;
+            };
+            let app = App {
+                name: "APP",
+                path: "",
+                colour: p.manifest.colour,
+                needs: Needs::Package(p.manifest.permissions),
+            };
+            let label = Text::of(format_args!("{}", p.manifest.label()));
+            start_at(
+                self.held,
+                &app,
+                p.path(),
+                p.manifest.label(),
+                ui.home_button(),
+            )
+            .map_err(|why| (label, why))
+        };
+        self.notice = outcome.err();
+        // SYSTEM or the store may have installed or removed something.
+        self.installed = installed(self.held.fs);
     }
 
     /// The label and colour of the app in place `i`.
@@ -150,20 +271,78 @@ impl Home {
     }
 }
 
+/// Room above the icons for the search bar.
+const SEARCH: usize = 48;
+/// Most things a search lists.
+const FOUND: usize = 5;
+
 /// Place `i` of `count`, three to a row.
 fn icon(ui: &Ui, i: usize, count: usize) -> Rect {
-    let body = ui.body().h;
+    let body = ui.body().h - SEARCH;
     let rows = count.div_ceil(3).max(3);
     // Room under each icon for its name.
-    let side = (ui.width / 4).min(body / (rows + 1));
+    let side = (ui.width / 4).min((body - rows * 28) / rows);
     let gap = (ui.width - 3 * side) / 4;
     let down = gap.min((body - rows * side) / (rows + 1));
     Rect {
         x: gap + (i % 3) * (side + gap),
-        y: TOP + down + (i / 3) * (side + down),
+        y: TOP + SEARCH + down + (i / 3) * (side + down),
         w: side,
         h: side,
     }
+}
+
+fn search_bar(ui: &Ui) -> Rect {
+    Rect {
+        x: 20,
+        y: TOP + 6,
+        w: ui.width - 40,
+        h: 36,
+    }
+}
+
+fn close_search(ui: &Ui) -> Rect {
+    Rect {
+        x: ui.width - 140,
+        y: TOP + 6,
+        w: 120,
+        h: 40,
+    }
+}
+
+/// Result `i` of a search.
+fn found_row(ui: &Ui, i: usize) -> Rect {
+    Rect {
+        x: 20,
+        y: TOP + 110 + i * 50,
+        w: ui.width - 40,
+        h: 42,
+    }
+}
+
+/// The result of a sum such as `12*3+4`, worked from left to right.
+fn sum(query: &str) -> Option<Text> {
+    let digits = query.bytes().any(|b| b.is_ascii_digit());
+    let signs = query.bytes().skip(1).any(|b| b"+-*/".contains(&b));
+    let only = query.bytes().all(|b| b"0123456789+-*/=".contains(&b));
+    if !(digits && signs && only) {
+        return None;
+    }
+    let mut calc = Calc::default();
+    for k in query.bytes().filter(|&b| b != b'=').chain(*b"=") {
+        calc.key(k);
+    }
+    let mut out = [0; 16];
+    let shown = core::str::from_utf8(calc.show(&mut out)).unwrap_or("");
+    Some(Text::of(format_args!("= {shown}")))
+}
+
+/// True if `name` contains `query`, whatever the case of the letters.
+fn matches(name: &[u8], query: &[u8]) -> bool {
+    !query.is_empty()
+        && name
+            .windows(query.len())
+            .any(|w| w.eq_ignore_ascii_case(query))
 }
 
 fn apply_settings(held: Held) {
@@ -176,11 +355,16 @@ fn apply_settings(held: Held) {
 /// all files if it asked for those.
 fn start_package(held: Held, path: &str, permissions: u32) -> Result<isize, &'static str> {
     let all = RIGHT_READ | RIGHT_WRITE;
-    let mut grants = [(held.display, all); 3];
+    let name = path.strip_prefix(package::DIR).unwrap_or(path);
+    let screen = if permissions & PERM_NET != 0 {
+        screen_rights(held.fs, name)
+    } else {
+        all
+    };
+    let mut grants = [(held.display, screen); 3];
     let mut count = 1;
     let mut file = -1;
     if permissions & PERM_DATA != 0 {
-        let name = path.strip_prefix(package::DIR).unwrap_or(path);
         let data = Text::of(format_args!("{}{name}", package::DATA_DIR));
         let data = core::str::from_utf8(data.get()).unwrap_or("");
         file = open(held.fs, data, OPEN_CREATE | OPEN_WRITE);
@@ -253,6 +437,33 @@ fn start_at(held: Held, app: &App, path: &str, name: &str, home: Rect) -> Result
             close(file as usize);
             pid
         }
+        Needs::Browser => {
+            let bookmarks = open(fs, "home/bookmarks", OPEN_CREATE | OPEN_WRITE);
+            if bookmarks < 0 {
+                return Err("COULD NOT OPEN ITS FILE");
+            }
+            let grants = [
+                (display, screen_rights(fs, "bridgeline")),
+                (fs, RIGHT_READ),
+                (bookmarks as usize, all),
+            ];
+            let pid = launch(fs, app.path, &grants);
+            close(bookmarks as usize);
+            pid
+        }
+        Needs::Store => launch(
+            fs,
+            app.path,
+            &[
+                (display, screen_rights(fs, "store") | RIGHT_SYSTEM),
+                (fs, all),
+            ],
+        ),
+        Needs::Guardian => launch(
+            fs,
+            app.path,
+            &[(display, all | RIGHT_SYSTEM), (fs, RIGHT_READ)],
+        ),
         Needs::Package(permissions) => start_package(held, path, permissions)?,
     };
     if pid < 0 {
@@ -292,10 +503,14 @@ fn watch(display: usize, home: Rect, name: &str, pid: usize) -> isize {
 
 impl Screen for Home {
     fn title(&self) -> &'static [u8] {
-        b"NEBULA"
+        b"EXILE"
     }
 
     fn draw(&mut self, ui: &mut Ui) {
+        if self.query.is_some() {
+            self.draw_search(ui);
+            return;
+        }
         let count = self.count();
         for i in 0..count {
             let Some((name, colour)) = self.look(i) else {
@@ -310,56 +525,73 @@ impl Screen for Home {
             };
             ui.canvas.label(under, 2, ui::WHITE, name.as_bytes());
         }
+        // Where the search bar is: news of the last app takes its place, and tapping
+        // either starts a search.
         if let Some((name, why)) = &self.notice {
             let name = core::str::from_utf8(name.get()).unwrap_or("");
             let text = Text::of(format_args!("{name} {why}"));
-            // In the gap above the first row of icons, so it covers none of them.
-            let bar = Rect {
-                y: TOP + 2,
-                h: (icon(ui, 0, count).y - TOP - 4).clamp(18, 40),
-                ..ui.body()
-            };
-            ui.button(bar, 0x0080_2030, text.get(), 2);
+            ui.button(search_bar(ui), 0x0080_2030, text.get(), 2);
+        } else {
+            ui.button(search_bar(ui), ui::PANEL, b"SEARCH", 2);
         }
     }
 
     fn button_at(&self, ui: &Ui, x: usize, y: usize) -> Option<Rect> {
+        if self.query.is_some() {
+            let rows = self.found().1;
+            return (0..rows)
+                .map(|i| found_row(ui, i))
+                .chain([close_search(ui)])
+                .find(|r| r.contains(x, y))
+                .or_else(|| ui::key_at(ui::keyboard_area(ui), x, y, self.shift));
+        }
         (0..self.count())
             .map(|i| icon(ui, i, self.count()))
+            .chain([search_bar(ui)])
             .find(|r| r.contains(x, y))
     }
 
     fn press(&mut self, ui: &mut Ui, button: Rect) {
-        let count = self.count();
-        let Some(i) = (0..count).find(|&i| icon(ui, i, count) == button) else {
+        let Some(mut query) = self.query else {
+            if button == search_bar(ui) {
+                self.query = Some(Address::default());
+                println!("launcher: searching");
+                return;
+            }
+            let count = self.count();
+            if let Some(i) = (0..count).find(|&i| icon(ui, i, count) == button) {
+                self.launch_app(ui, i);
+            }
             return;
         };
-        let outcome = if let Some(app) = APPS.get(i) {
-            start(self.held, app, ui.home_button())
-                .map_err(|why| (Text::of(format_args!("{}", app.name)), why))
-        } else {
-            let Some(p) = self.installed[i - APPS.len()] else {
-                return;
-            };
-            let app = App {
-                name: "APP",
-                path: "",
-                colour: p.manifest.colour,
-                needs: Needs::Package(p.manifest.permissions),
-            };
-            let label = Text::of(format_args!("{}", p.manifest.label()));
-            start_at(
-                self.held,
-                &app,
-                p.path(),
-                p.manifest.label(),
-                ui.home_button(),
-            )
-            .map_err(|why| (label, why))
+        if button == close_search(ui) {
+            self.query = None;
+            return;
+        }
+        let (found, count) = self.found();
+        if let Some(row) = (0..count).find(|&i| found_row(ui, i) == button) {
+            self.query = None;
+            self.launch_app(ui, found[row]);
+            return;
+        }
+        let area = ui::keyboard_area(ui);
+        let Some(k) = ui::key_of(area, button, self.shift).and_then(|k| self.shift.tap(k)) else {
+            return;
         };
-        self.notice = outcome.err();
-        // SYSTEM may have installed or removed something.
-        self.installed = installed(self.held.fs);
+        match k {
+            edit::ENTER if count > 0 => {
+                self.query = None;
+                self.launch_app(ui, found[0]);
+                return;
+            }
+            edit::DELETE => query.pop(),
+            edit::ENTER | edit::SPACE => {}
+            _ => {
+                let one = [k];
+                query.push(core::str::from_utf8(&one).unwrap_or(""));
+            }
+        }
+        self.query = Some(query);
     }
 }
 
@@ -402,6 +634,8 @@ fn main(count: usize) -> usize {
         held: Held { fs, display },
         installed: installed(fs),
         notice: None,
+        query: None,
+        shift: Shift::Off,
     };
     ui::run(&mut screen, &mut home, true);
     0

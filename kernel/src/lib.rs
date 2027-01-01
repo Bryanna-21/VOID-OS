@@ -20,6 +20,7 @@ pub mod gfx;
 pub mod heap;
 #[path = "ipc/queue.rs"]
 pub mod ipc;
+pub mod netstack;
 pub mod package;
 #[path = "mm/pt.rs"]
 pub mod pt;

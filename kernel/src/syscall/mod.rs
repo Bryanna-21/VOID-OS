@@ -1,6 +1,7 @@
 //! System call entry. Runs in trap context with the kernel lock held. `table` says which
 //! function serves which number; `handlers` holds the functions.
 mod handlers;
+mod net;
 mod table;
 
 use crate::arch::{self, Frame};

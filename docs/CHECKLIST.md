@@ -1,7 +1,7 @@
 # Master checklist
 
-The owner's roadmap ("Master execution prompt"), checked against the code on 29 December
-2026. **Done** means it works in QEMU and an automated test covers it. Nothing has been run
+The owner's roadmap ("Master execution prompt"), checked against the code on 1 January
+2027. **Done** means it works in QEMU and an automated test covers it. Nothing has been run
 on physical hardware. Update this file with every batch.
 
 ## Phase 1: core
@@ -39,14 +39,23 @@ on physical hardware. Update this file with every batch.
 | Capabilities: apps get only what they are handed | Done | A package lists what it needs and the user accepts or cancels; permissions cannot be changed one by one |
 | Package format, install, update, remove | Done | `.vpk`, four at most; see `PACKAGES.md` |
 | Package signing | Partial | Enforced when the kernel is built with a key; off by default |
-| Repository, downloads, dependencies | Missing | Needs networking |
+| Repository, downloads, dependencies | Partial | EXILE Store reads a catalog and installs from a web server over http; no dependencies, no hosted repository |
 | SDK, developer documentation, debugging tools | Partial | `libos`, `cargo xtask pack` and `PACKAGES.md`. Apps must be built inside this repository |
 
 ## Phase 3: networking
 
-Everything is **missing**. `drivers/src/net` holds host-tested protocol code (Wi-Fi scan
-and association formats, modem commands) that the kernel does not use. It is not network
-support.
+See `NETWORK.md`. All of this is QEMU's virtual card only; there is no Wi-Fi or modem.
+
+| Item | State | Notes |
+|---|---|---|
+| virtio-net driver | Done | Emulator only |
+| IPv4, ARP, ping | Done | No IPv6, no fragments |
+| DHCP | Done | |
+| DNS | Partial | A records; covered by host tests, not by an end-to-end test |
+| TCP client and sockets | Partial | No listening or UDP sockets for programs other than raw datagrams |
+| HTTP | Done | Redirects and chunked replies; replies up to 256 KiB |
+| HTTPS/TLS | Missing | `https://` is refused |
+| Network manager and settings | Partial | Automatic address, `net` command, Guardian shows it; nothing can be set by hand |
 
 ## Phase 4: security and reliability
 
@@ -63,7 +72,9 @@ support.
 
 | Item | State | Notes |
 |---|---|---|
-| Launcher, touch keyboard, eight apps | Done | |
+| Launcher, touch keyboard, eleven apps | Done | EXILE Launcher with search |
+| Web browser | Partial | BridgeLine: text and links over http; no images, styles, scripts or https |
+| Permissions screen | Partial | Guardian: verify a package, keep an app off the network |
 | Windows, switching, notifications, accessibility | Missing | |
 | Text editor, terminal, image viewer, media player | Missing | Media also needs audio |
 | Disk images, release workflow, checksums, bill of materials | Partial | Not yet run for a real release |

@@ -15,8 +15,22 @@ fn main() {
     // The bundled user programs are built first (see build.sh).
     let out = env::var("OUT_DIR").unwrap();
     for name in [
-        "init", "shell", "launcher", "selftest", "probe", "about", "files", "calc", "paint",
-        "notes", "clock", "settings", "system",
+        "init",
+        "shell",
+        "launcher",
+        "selftest",
+        "probe",
+        "about",
+        "files",
+        "calc",
+        "paint",
+        "notes",
+        "clock",
+        "settings",
+        "system",
+        "bridgeline",
+        "store",
+        "guardian",
     ] {
         let from = format!("{dir}/../dist/{arch}/user/{name}.elf");
         println!("cargo:rerun-if-changed={from}");

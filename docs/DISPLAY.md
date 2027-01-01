@@ -33,6 +33,12 @@ A frozen app that is closed this way saves nothing.
 | Clock | `clock.rs` | nothing |
 | Settings | `settings.rs` | the settings file |
 | System | `system.rs` | running programs, the system log (read only), installing and removing apps, reading all files to find packages, restart and power off |
+| BridgeLine | `bridgeline.rs` | the network, reading files, its bookmarks |
+| EXILE Store | `store.rs` | the network, the files, installing apps |
+| Guardian | `guardian.rs` | keeping apps off the network and verifying them, reading files |
+
+The home screen is EXILE Launcher. Its search bar finds apps by name, names files and works
+out sums. See `NETWORK.md` for the three apps that use the network or manage it.
 
 The keyboard starts in small letters. SHIFT once gives one capital or sign, twice locks
 (CAPS), and a third tap turns it off. A long note and a long file list scroll when dragged.

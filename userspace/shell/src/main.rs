@@ -1,14 +1,15 @@
 //! A minimal recovery and diagnostic shell on the serial console.
 #![cfg_attr(target_os = "none", no_std, no_main)]
+use core::sync::atomic::{AtomicUsize, Ordering};
 use libos::io::{self, LineEditor, describe, word};
 use libos::package;
 use libos::packages;
-use libos::*;
+use libos::{http, net, *};
 
 const FS: usize = BOOT_HANDLE;
 const ALL: u32 = RIGHT_READ | RIGHT_WRITE | RIGHT_GRANT;
 
-const HELP: [&str; 17] = [
+const HELP: [&str; 20] = [
     "help              this list",
     "ls                list files",
     "cat NAME          show a file",
@@ -23,6 +24,9 @@ const HELP: [&str; 17] = [
     "pkg [install FILE | remove NAME]   list, install or remove apps",
     "reboot            restart the machine",
     "poweroff          turn the machine off",
+    "net               the network address of this machine",
+    "ping HOST         ask a machine to answer",
+    "fetch URL [FILE]  get a web page (http only), show it or save it",
     "exit              end this shell; a new one starts",
     "test              run the user-space self-test",
     "(backspace edits the line)",
@@ -67,6 +71,91 @@ fn ps() {
                 println!("ps: {}", describe(e));
                 break;
             }
+        }
+    }
+}
+
+/// The address this machine has, and where it sends what is not local.
+fn network() {
+    match net::up(FS) {
+        Ok(s) => {
+            let m = s.mac;
+            println!(
+                "address {} mask {}",
+                net::ip_text(s.ip).as_str(),
+                net::ip_text(s.mask).as_str()
+            );
+            println!(
+                "gateway {} dns {}",
+                net::ip_text(s.gateway).as_str(),
+                net::ip_text(s.dns).as_str()
+            );
+            println!(
+                "mac {:02x}:{:02x}:{:02x}:{:02x}:{:02x}:{:02x}",
+                m[0], m[1], m[2], m[3], m[4], m[5]
+            );
+        }
+        Err(e) => println!("net: {}", net::describe(e)),
+    }
+}
+
+fn ping(host: &str) {
+    let reply = net::resolve(FS, host).and_then(|ip| net::ping(FS, ip).map(|t| (ip, t)));
+    match reply {
+        Ok((ip, t)) => println!(
+            "{host}: {} answered in {} ms",
+            net::ip_text(ip).as_str(),
+            t * 10
+        ),
+        Err(e) => println!("ping {host}: {}", net::describe(e)),
+    }
+}
+
+/// The largest reply `fetch` takes.
+const FETCH_MAX: usize = 256 * 1024;
+
+/// Room for a reply, mapped once: nothing gives memory back before the shell ends.
+fn fetch_buffer() -> Option<&'static mut [u8]> {
+    static BUFFER: AtomicUsize = AtomicUsize::new(0);
+    let mut at = BUFFER.load(Ordering::Relaxed);
+    if at == 0 {
+        at = map(FETCH_MAX.div_ceil(4096)).ok()? as usize;
+        BUFFER.store(at, Ordering::Relaxed);
+    }
+    // SAFETY: FETCH_MAX bytes mapped for good, zeroed by the kernel; the shell has one
+    // thread and only one `fetch` uses the slice at a time.
+    Some(unsafe { core::slice::from_raw_parts_mut(at as *mut u8, FETCH_MAX) })
+}
+
+fn fetch(url: &str, file: &str) {
+    if file.starts_with("sys/") {
+        println!("{file}: system files are protected");
+        return;
+    }
+    let Some(buffer) = fetch_buffer() else {
+        println!("fetch: not enough memory");
+        return;
+    };
+    let reply = match http::get(FS, url, buffer) {
+        Ok(reply) => reply,
+        Err(e) => {
+            println!("fetch: {}", e.describe());
+            return;
+        }
+    };
+    println!("fetch: status {}, {} bytes", reply.status, reply.len);
+    let body = &buffer[..reply.len];
+    if file.is_empty() {
+        write(body);
+        if body.last().is_some_and(|&b| b != b'\n') {
+            write(b"\n");
+        }
+    } else if reply.status != 200 {
+        println!("fetch: not saved");
+    } else {
+        match io::write_file(FS, file, body) {
+            Ok(()) => println!("fetch: saved as {file}"),
+            Err(e) => println!("{file}: {}", describe(e)),
         }
     }
 }
@@ -169,6 +258,10 @@ fn command(line: &str) {
         }
         ("test", _) => run("sys/selftest", FS, ALL),
         ("ps", _) => ps(),
+        ("net", _) => network(),
+        ("ping" | "fetch", "") => println!("{verb}: which address?"),
+        ("ping", _) => ping(name),
+        ("fetch", _) => fetch(name, text),
         ("pkg", _) => pkg(name, text),
         ("exit", _) => exit(0),
         ("reboot", _) => report("reboot", Err(power(FS, POWER_RESTART))),

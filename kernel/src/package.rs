@@ -24,7 +24,9 @@ pub const ARCH_ARMV7: u32 = 2;
 pub const PERM_DATA: u32 = 1;
 /// The app may read and change every file outside `sys/`.
 pub const PERM_FILES: u32 = 2;
-const PERMS: u32 = PERM_DATA | PERM_FILES;
+/// The app may use the network.
+pub const PERM_NET: u32 = 4;
+const PERMS: u32 = PERM_DATA | PERM_FILES | PERM_NET;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Manifest {
@@ -205,7 +207,7 @@ mod tests {
             (0, b'X'),
             (4, 9),
             (8, 0),
-            (12, 4),
+            (12, 8),
             (22, 0x20),
             (24, b'/'),
             (38, b'a'),

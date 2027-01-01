@@ -303,3 +303,11 @@ pub fn grants<const N: usize>(count: usize) -> Option<[usize; N]> {
     close(BOOT_HANDLE);
     Some(out)
 }
+
+/// Verify an installed package, or keep an app off the network or let it back.
+pub fn guard(handle: usize, what: usize, name: &str) -> isize {
+    call(
+        SYS_GUARD,
+        [handle, what, name.as_ptr() as usize, name.len(), 0],
+    )
+}

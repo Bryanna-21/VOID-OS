@@ -162,13 +162,20 @@ pub fn write_file(fs: usize, name: &str, data: &[u8]) -> Result<(), isize> {
         return Err(h);
     }
     let h = h as usize;
-    let written = if data.is_empty() { 0 } else { fwrite(h, data) };
+    // One call takes only so much, so keep on until all of it is written.
+    let mut done = 0;
+    let result = loop {
+        if done == data.len() {
+            break Ok(());
+        }
+        match fwrite(h, &data[done..]) {
+            n if n < 0 => break Err(n),
+            0 => break Err(E_NOSPC),
+            n => done += n as usize,
+        }
+    };
     close(h);
-    match written {
-        n if n < 0 => Err(n),
-        n if n as usize != data.len() => Err(E_NOSPC),
-        _ => Ok(()),
-    }
+    result
 }
 
 /// A short description of an error number.

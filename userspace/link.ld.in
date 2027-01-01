@@ -11,6 +11,7 @@ SECTIONS
     .text : ALIGN(4096) { *(.text._start) *(.text .text.*) } :text
     .rodata : ALIGN(4096) { *(.rodata .rodata.*) } :rodata
     .data : ALIGN(4096) { *(.data .data.*) } :data
-    .bss : { *(.bss .bss.* COMMON) } :data
+    /* Page aligned too: without any .data it would otherwise share the last read-only page. */
+    .bss : ALIGN(4096) { *(.bss .bss.* COMMON) } :data
     /DISCARD/ : { *(.ARM.exidx*) *(.eh_frame*) *(.comment) *(.note*) }
 }

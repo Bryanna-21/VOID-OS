@@ -60,6 +60,37 @@ pub const PROCESS_RUNNING: u32 = 2;
 pub const SYS_INSTALL: usize = 32;
 /// handle, name, len: remove an installed package. Needs RIGHT_SYSTEM.
 pub const SYS_UNINSTALL: usize = 33;
+/// handle, ptr(NET_BYTES): the addresses in use; all zero while there are none yet. E_NOENT
+/// without a network card. The network calls need RIGHT_NET (status: or RIGHT_SYSTEM).
+pub const SYS_NET_STATUS: usize = 34;
+/// Four little-endian `u32` (address, mask, router, name server), the six bytes of the
+/// card's own address and two of zero.
+pub const NET_BYTES: usize = 24;
+/// handle, SOCKET_* -> socket number
+pub const SYS_SOCKET: usize = 35;
+pub const SOCKET_TCP: usize = 0;
+pub const SOCKET_UDP: usize = 1;
+/// handle, socket, address, port: 0 once connected, E_AGAIN until then (ask again).
+pub const SYS_CONNECT: usize = 36;
+/// handle, socket, ptr, len -> bytes taken
+pub const SYS_SEND_NET: usize = 37;
+/// handle, socket, ptr, len -> bytes; 0 once the other end has finished
+pub const SYS_RECV_NET: usize = 38;
+/// handle, socket
+pub const SYS_SOCKET_CLOSE: usize = 39;
+/// handle, name, len, ptr(u32): the address of a host; E_AGAIN while asking.
+pub const SYS_RESOLVE: usize = 40;
+/// handle, address -> round trip in ticks; E_AGAIN until the reply.
+pub const SYS_PING: usize = 41;
+/// handle, GUARD_*, name, len. Needs RIGHT_SYSTEM.
+pub const SYS_GUARD: usize = 42;
+/// Check an installed package again.
+pub const GUARD_VERIFY: usize = 0;
+/// Keep the app of that name off the network, or let it back.
+pub const GUARD_BLOCK: usize = 1;
+pub const GUARD_ALLOW: usize = 2;
+/// The names kept off the network, one to a line.
+pub const GUARD_LIST: &[u8] = b"sys/guard";
 /// The system's own programs live here. No program may change anything under it.
 pub const SYSTEM_DIR: &[u8] = b"sys/";
 /// The furthest time zones from UTC, in minutes.
@@ -86,6 +117,7 @@ pub const RIGHT_WRITE: u32 = 2; // send / write / remove
 pub const RIGHT_GRANT: u32 = 4; // may be passed to another process
 pub const RIGHT_CONTROL: u32 = 8; // display: close gesture, clock style
 pub const RIGHT_SYSTEM: u32 = 16; // see all processes, restart, power off
+pub const RIGHT_NET: u32 = 32; // use the network
 pub const NO_HANDLE: usize = 0xffff;
 /// Every program started with the filesystem (init, or a child given it) holds it here.
 pub const BOOT_HANDLE: usize = 0;

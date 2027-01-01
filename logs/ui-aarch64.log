@@ -1,5 +1,5 @@
 PASS the kernel found the screen and touch input
-PASS home screen shows eight apps
+PASS home screen shows eleven apps
 PASS ABOUT runs as its own process
 PASS FILES lists the files
 PASS the calculator computes 12*34

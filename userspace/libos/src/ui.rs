@@ -22,6 +22,7 @@ pub const HOLD_HOME: usize = 100;
 pub const HOLD_CLOSE: usize = 200;
 
 /// A short line of text assembled without allocation.
+#[derive(Clone, Copy)]
 pub struct Text {
     buf: [u8; 64],
     len: usize,
@@ -37,6 +38,10 @@ impl Text {
     }
     pub fn get(&self) -> &[u8] {
         &self.buf[..self.len]
+    }
+    /// Empty if the text was cut in the middle of a character.
+    pub fn as_str(&self) -> &str {
+        core::str::from_utf8(self.get()).unwrap_or("")
     }
 }
 impl core::fmt::Write for Text {
@@ -267,5 +272,50 @@ pub fn run(ui: &mut Ui, screen: &mut impl Screen, is_home: bool) {
             }
         }
         sleep(2);
+    }
+}
+
+/// Draw the on-screen keyboard in `area`.
+pub fn keyboard(ui: &mut Ui, area: Rect, shift: crate::edit::Shift) {
+    use crate::edit::{self, Shift};
+    for i in 0..edit::KEYS {
+        let (k, r) = edit::key(area, i, shift);
+        let one = [k];
+        let label: &[u8] = match k {
+            edit::SHIFT if shift == Shift::Locked => b"CAPS",
+            edit::SHIFT => b"SHIFT",
+            edit::SPACE => b"SPACE",
+            edit::ENTER => b"ENTER",
+            edit::DELETE => b"DEL",
+            _ => &one,
+        };
+        let lit = k == edit::SHIFT && shift != Shift::Off;
+        ui.button(r, if lit { ACCENT } else { PANEL }, label, 2);
+    }
+}
+
+/// The key under a button, if the button is one of the keyboard's.
+pub fn key_of(area: Rect, button: Rect, shift: crate::edit::Shift) -> Option<u8> {
+    (0..crate::edit::KEYS)
+        .map(|i| crate::edit::key(area, i, shift))
+        .find(|k| k.1 == button)
+        .map(|k| k.0)
+}
+
+/// The keyboard key under a point, if any.
+pub fn key_at(area: Rect, x: usize, y: usize, shift: crate::edit::Shift) -> Option<Rect> {
+    (0..crate::edit::KEYS)
+        .map(|i| crate::edit::key(area, i, shift).1)
+        .find(|r| r.contains(x, y))
+}
+
+/// The bottom part of the screen, where the keyboard goes.
+pub fn keyboard_area(ui: &Ui) -> Rect {
+    let body = ui.body();
+    let h = body.h * 9 / 20;
+    Rect {
+        y: body.y + body.h - h,
+        h,
+        ..body
     }
 }
