@@ -236,6 +236,11 @@ def screens(arch, work, port, shots):
         t.check("and opens what was found")
         t.leave(ui.CALC)
         t.healthy()
+    except ui.Failure:
+        # What was on the screen when it went wrong; CI uploads the folder.
+        if shots:
+            ui.save_png(os.path.join(shots, "failure.png"), m.screen())
+        raise
     finally:
         m.close()
 

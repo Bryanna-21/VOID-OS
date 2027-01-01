@@ -117,6 +117,7 @@ impl Browser {
             }
             None if self.saved_count == BOOKMARKS => {
                 self.message = Text::of(format_args!("BOOKMARKS ARE FULL"));
+                println!("bridgeline: bookmarks are full");
                 return;
             }
             None => {
@@ -134,8 +135,10 @@ impl Browser {
             len += s.len() + 1;
         }
         seek(self.bookmarks, 0);
-        if fwrite(self.bookmarks, &stored) != stored.len() as isize {
+        let written = fwrite(self.bookmarks, &stored);
+        if written != stored.len() as isize {
             self.message = Text::of(format_args!("COULD NOT SAVE"));
+            println!("bridgeline: could not save bookmarks, wrote {written}");
         } else {
             println!("bridgeline: {} bookmarks", self.saved_count);
         }
