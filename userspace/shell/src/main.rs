@@ -9,7 +9,7 @@ use libos::{http, net, *};
 const FS: usize = BOOT_HANDLE;
 const ALL: u32 = RIGHT_READ | RIGHT_WRITE | RIGHT_GRANT;
 
-const HELP: [&str; 21] = [
+const HELP: [&str; 23] = [
     "help              this list",
     "ls                list files",
     "cat NAME          show a file",
@@ -23,6 +23,8 @@ const HELP: [&str; 21] = [
     "ps                list running programs",
     "pkg [install FILE | remove NAME]   list, install or remove apps",
     "reboot            restart the machine",
+    "update            install update.void into the spare boot slot",
+    "erase everything  remove all files and apps, then restart",
     "poweroff          turn the machine off",
     "pin [reset]       is the screen locked by a PIN; forget a lost one",
     "net               the network address of this machine",
@@ -185,7 +187,9 @@ fn pkg(action: &str, target: &str) {
                 if !path.starts_with(package::DIR) || path.ends_with(".new") {
                     return;
                 }
-                if let Some(m) = packages::manifest(FS, path) {
+                if let Some(m) = packages::manifest(FS, path)
+                    && !m.is_system()
+                {
                     println!("{:<16} version {}", m.name(), m.version);
                 }
             });
@@ -282,6 +286,9 @@ fn command(line: &str) {
         ("pkg", _) => pkg(name, text),
         ("pin", _) => pin(name),
         ("exit", _) => exit(0),
+        ("erase", "everything") => report("erase", Err(erase(FS, b""))),
+        ("erase", _) => println!("this removes all your files and apps: type erase everything"),
+        ("update", _) => println!("update: {}", describe_update(install_update(FS))),
         ("reboot", _) => report("reboot", Err(power(FS, POWER_RESTART))),
         ("poweroff", _) => report("poweroff", Err(power(FS, POWER_OFF))),
         _ => println!("{verb}: unknown command, try help"),

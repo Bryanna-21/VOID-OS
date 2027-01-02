@@ -100,7 +100,7 @@ def shell(c):
         return out
 
     check("help lists the commands", True, run("help", "write NAME TEXT"))
-    run("ls", "sys/init", "sys/shell", "sys/launcher")
+    run("ls", "sys/init", "sys/shell", "sys/pkg/launcher")
     check("ls shows the system programs", True)
     run("write home/hello  nebula says hi")
     out = run("cat home/hello", "nebula says hi")

@@ -1,7 +1,7 @@
 # Master checklist
 
 The owner's roadmap ("Master execution prompt"), checked against the code on 1 January
-2027. **Done** means it works in QEMU and an automated test covers it. Nothing has been run
+2027 and updated on 2 January. **Done** means it works in QEMU and an automated test covers it. Nothing has been run
 on physical hardware. Update this file with every batch.
 
 ## Phase 1: core
@@ -73,16 +73,16 @@ See `NETWORK.md`. All of this is QEMU's virtual card only; there is no Wi-Fi or 
 
 | Item | State | Notes |
 |---|---|---|
-| Launcher, touch keyboard, eleven apps | Done | EXILE Launcher with search |
+| Launcher, touch keyboard, fourteen apps | Done | EXILE Launcher with search; every app is a `.vpk` built into the kernel |
 | Web browser | Partial | BridgeLine: text and links over http; no images, styles, scripts or https |
 | Permissions screen | Partial | Guardian: verify a package, keep an app off the network |
 | Windows, switching, notifications, accessibility | Missing | |
 | Text editor, terminal, image viewer, media player | Missing | Media also needs audio |
 | Disk images, release workflow, checksums, bill of materials | Partial | Not yet run for a real release |
-| Installer, first boot, in-system updates, factory reset | Missing | |
+| Installer, first boot, in-system updates, factory reset | Partial | Welcome screen, erase, and updates into the spare boot slot from a file. No installer for a phone, no downloading of updates; erase is not a secure wipe |
 | Physical ARM64 board | Hardware | Choose one board with public documentation |
 | Wi-Fi, Bluetooth, audio, camera, GPS, USB, battery | Hardware | Power and USB code in `drivers/` is not wired in |
-| Calls, SMS, mobile data | Hardware | Needs a modem and its maker's interfaces |
+| Calls, SMS, mobile data | Partial | PHONE, MESSAGES and CONTACTS work against a **simulated** AT modem. No sound, no mobile data, no real modem; incoming calls and messages are noticed only while the app is open |
 | Product and investor material | Missing | Should claim only what is Done here |
 | Company, trademark, privacy policy, terms, contributor terms | Owner | |
 
@@ -92,3 +92,4 @@ See `NETWORK.md`. All of this is QEMU's virtual card only; there is no Wi-Fi or 
   commercial plan before more is published.
 - `NOTICE.md` records that the first AArch64 entry code followed a design in EXILE-OS.
 - The GitHub Actions results could not be read while this was written.
+- Android support so far is a boot-image packer and a phone-details script: see `HARDWARE.md`.

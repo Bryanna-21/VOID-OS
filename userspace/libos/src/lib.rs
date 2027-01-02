@@ -12,11 +12,13 @@ pub mod touch;
 pub mod calc;
 #[path = "../../../kernel/src/calendar.rs"]
 pub mod calendar;
+pub mod contacts;
 pub mod edit;
 pub mod html;
 pub mod http;
 pub mod io;
 pub mod log;
+pub mod modem;
 pub mod net;
 #[path = "../../../kernel/src/package.rs"]
 pub mod package;

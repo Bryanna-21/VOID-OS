@@ -32,6 +32,8 @@ mod loader;
 #[cfg(target_os = "none")]
 mod mm;
 #[cfg(target_os = "none")]
+mod modem;
+#[cfg(target_os = "none")]
 mod net;
 #[cfg(target_os = "none")]
 mod sched;
@@ -39,6 +41,8 @@ mod sched;
 mod screenlock;
 #[cfg(target_os = "none")]
 mod selftest;
+#[cfg(target_os = "none")]
+mod ship;
 #[cfg(target_os = "none")]
 mod syscall;
 #[cfg(target_os = "none")]
@@ -50,6 +54,7 @@ pub use init::{die, fatal, poweroff, ram_mib, restart};
 /// `kmain` and the order in which the subsystems come up.
 #[cfg(target_os = "none")]
 mod init {
+    use crate::apps;
     use crate::arch::{self, Gic, RAM_BASE};
     use crate::console;
     use crate::drivers::{display, rtc};
@@ -77,24 +82,7 @@ mod init {
             )),*]
         };
     }
-    static PROGRAMS: [(&[u8], &[u8]); 16] = programs!(
-        "init",
-        "shell",
-        "launcher",
-        "selftest",
-        "probe",
-        "about",
-        "files",
-        "calc",
-        "paint",
-        "notes",
-        "clock",
-        "settings",
-        "system",
-        "bridgeline",
-        "store",
-        "guardian"
-    );
+    static PROGRAMS: [(&[u8], &[u8]); 4] = programs!("init", "shell", "selftest", "probe");
 
     /// A package shipped with the system, to be installed by hand.
     static SAMPLE: (&[u8], &[u8]) = (
@@ -306,7 +294,7 @@ mod init {
                 .ok_or(KernelError::NotFound)?;
             // RIGHT_CONTROL is what lets the launcher watch for the close gesture.
             init.caps.insert(Cap {
-                rights: all | RIGHT_CONTROL | RIGHT_SYSTEM | RIGHT_NET | RIGHT_LOCK,
+                rights: all | RIGHT_CONTROL | RIGHT_SYSTEM | RIGHT_NET | RIGHT_LOCK | RIGHT_PHONE,
                 ..cap(Object::Display)
             })?;
         }
@@ -363,11 +351,19 @@ mod init {
             }
         }
         crate::net::init(&info);
+        crate::modem::init(&info);
+        // Before anything of the system's is put back.
+        if crate::ship::erase_if_asked().is_err() {
+            fatal("could not finish erasing");
+        }
         for (name, data) in PROGRAMS {
             install(name, data);
         }
         install(SAMPLE.0, SAMPLE.1);
         install(CATALOG.0, CATALOG.1);
+        if apps::preinstall().is_err() {
+            fatal("cannot install the system's apps (disk full?)");
+        }
 
         match test {
             Some(entry) => {

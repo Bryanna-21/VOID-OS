@@ -1,0 +1,30 @@
+PASS a contact is typed in
+PASS CONTACTS saves it
+PASS PHONE dials what is typed
+PASS a call is placed and ended
+PASS an incoming call shows who is ringing
+PASS it can be answered, and the far end can hang up
+PASS PHONE shows the saved contacts
+PASS a contact can be called
+PASS leaving PHONE ends the call
+PASS MESSAGES lists them, even one whose text is OK
+PASS a message opens
+PASS a reply is typed
+PASS the reply reaches the modem exactly
+PASS an empty message is not sent
+PASS a number cannot smuggle in a command
+PASS an arriving message appears
+PASS a message can be deleted
+PASS a refused call is reported
+PASS contacts survive a restart
+PASS without a modem PHONE says so
+PASS and so does MESSAGES
+PASS a new phone shows the welcome screen
+PASS settings can be set before starting
+PASS START leads to the home screen
+PASS SETTINGS offers update and erase
+PASS an update without a boot disk is refused
+PASS erasing needs the right PIN
+PASS erasing ends at the welcome screen, with no PIN
+PASS the contacts are gone
+phone tests (armv7): all passed

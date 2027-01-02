@@ -103,6 +103,24 @@ pub const PIN_MIN: usize = 4;
 pub const PIN_MAX: usize = 8;
 /// Where the kernel keeps the PIN's hash. Programs may not even read it.
 pub const LOCK_FILE: &[u8] = b"sys/lock";
+/// capability, MODEM_*, ptr, len: the modem's byte stream. Needs RIGHT_PHONE.
+pub const SYS_MODEM: usize = 44;
+/// -> 1 if there is a modem, 0 if not.
+pub const MODEM_PRESENT: usize = 0;
+/// -> bytes that had arrived, up to len; may be 0.
+pub const MODEM_READ: usize = 1;
+/// -> len (at most MODEM_MAX)
+pub const MODEM_WRITE: usize = 2;
+pub const MODEM_MAX: usize = 256;
+/// capability, SHIP_*, pin, len: erase everything, or install an update. Needs
+/// RIGHT_LOCK.
+pub const SYS_SHIP: usize = 45;
+/// Erase at the next start and restart now. From a screen, the PIN if one is set.
+pub const SHIP_ERASE: usize = 0;
+/// Write the update file to the spare boot slot -> 0 for slot A, 1 for slot B.
+pub const SHIP_UPDATE: usize = 1;
+/// Its presence asks for everything to be erased at the next start.
+pub const ERASE_MARK: &[u8] = b"sys/erase";
 /// Check an installed package again.
 pub const GUARD_VERIFY: usize = 0;
 /// Keep the app of that name off the network, or let it back.
@@ -138,6 +156,7 @@ pub const RIGHT_CONTROL: u32 = 8; // display: close gesture, clock style
 pub const RIGHT_SYSTEM: u32 = 16; // see all processes, restart, power off
 pub const RIGHT_NET: u32 = 32; // use the network
 pub const RIGHT_LOCK: u32 = 64; // check and change the screen lock's PIN
+pub const RIGHT_PHONE: u32 = 128; // use the modem: calls and messages
 pub const NO_HANDLE: usize = 0xffff;
 /// Every program started with the filesystem (init, or a child given it) holds it here.
 pub const BOOT_HANDLE: usize = 0;

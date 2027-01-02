@@ -10,6 +10,15 @@ The screen lock stops use of the touch screen. It does not encrypt files: anyone
 disk or the serial console can read them, remove the PIN, or guess a short one from its
 stored hash.
 
+Factory reset overwrites and removes files on the system's own disk. It is not a secure
+wipe: flash storage can keep old copies, and other mounted disks are not touched.
+
+Updates installed from inside the system are checked for damage, and for the maker's
+signature only when the kernel was built with `NEBULA_BOOT_PUBKEY`. Older signed images are
+accepted.
+
+Calls and messages have only been run against a simulated modem.
+
 ## Reporting a vulnerability
 
 Report it privately through the repository's **Security** tab, "Report a vulnerability".

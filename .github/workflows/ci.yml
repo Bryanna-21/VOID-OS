@@ -47,6 +47,10 @@ jobs:
         run: bash scripts/ci-run.sh "Package tests ${{ matrix.arch }}" python3 tools/package-test.py ${{ matrix.arch }}
       - name: Network tests
         run: bash scripts/ci-run.sh "Network tests ${{ matrix.arch }}" python3 tools/net-test.py ${{ matrix.arch }} --shots screenshots
+      - name: Phone tests
+        run: bash scripts/ci-run.sh "Phone tests ${{ matrix.arch }}" python3 tools/phone-test.py ${{ matrix.arch }} --shots screenshots
+      - name: Update tests
+        run: bash scripts/ci-run.sh "Update tests ${{ matrix.arch }}" python3 tools/update-test.py ${{ matrix.arch }}
       - uses: actions/upload-artifact@v7
         if: always()
         with:

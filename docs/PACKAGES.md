@@ -12,6 +12,13 @@ to take it away. In the shell: `pkg`, `pkg install FILE`, `pkg remove NAME`.
 A package file can sit anywhere the system can read, including a FAT32 or ext2 disk
 (`mnt/diskN/...`). A sample is included: `sys/samples/dice.vpk`.
 
+## The system's own apps
+
+The launcher and the built-in apps are `.vpk` files too, inside the kernel image and written
+to `sys/pkg/` at each start. They are marked as system packages: they cannot be removed, and
+no other package may take their names. A system package that is not one of the built-in
+images is installed only by a kernel built with a signing key, and only if signed with it.
+
 ## Make one
 
 1. Write `userspace/apps/src/bin/<name>.rs` (see `dice.rs`). Take the handles with

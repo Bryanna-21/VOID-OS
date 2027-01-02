@@ -64,7 +64,27 @@ fn lock_pin_button(ui: &Ui) -> Rect {
     }
 }
 
+/// The pages about the whole system.
+#[derive(Clone, Copy)]
+enum SystemPage {
+    /// UPDATE and ERASE EVERYTHING, and how the last update went.
+    Menu(&'static str),
+    /// About to erase: asking for a yes, or for the PIN.
+    Erase(Pin, &'static [u8]),
+}
+
+/// On the first page, the way to those.
+fn system_button(ui: &Ui) -> Rect {
+    Rect {
+        x: 20,
+        y: TOP + 520,
+        w: ui.width - 40,
+        h: 56,
+    }
+}
+
 struct App {
+    system: Option<SystemPage>,
     display: usize,
     lock: Option<LockPage>,
     file: usize,
@@ -293,12 +313,96 @@ impl App {
     }
 }
 
+impl App {
+    fn draw_system_page(&mut self, ui: &mut Ui, page: SystemPage) {
+        match page {
+            SystemPage::Menu(said) => {
+                ui.line(0, ui::ACCENT, b"SYSTEM");
+                let items: [&[u8]; 3] = [b"INSTALL UPDATE", b"ERASE EVERYTHING", b"BACK"];
+                for (i, label) in items.into_iter().enumerate() {
+                    ui.button(lock_item(ui, i), ui::PANEL, label, 2);
+                }
+                ui.line(10, ui::WHITE, said.as_bytes());
+            }
+            SystemPage::Erase(pin, said) if pin_status(self.display) != 0 => {
+                pinpad::draw(ui, b"PIN TO ERASE ALL", said, &pin);
+                ui.button(pinpad::below(ui), ui::PANEL, b"CANCEL", 2);
+            }
+            SystemPage::Erase(_, said) => {
+                ui.line(0, ui::ACCENT, b"ERASE EVERYTHING?");
+                ui.line(2, ui::WHITE, b"FILES, CONTACTS, APPS");
+                ui.line(3, ui::WHITE, b"AND SETTINGS WILL GO.");
+                ui.line(4, ui::WHITE, b"THERE IS NO UNDO.");
+                ui.line(6, ui::WHITE, said);
+                ui.button(lock_item(ui, 2), 0x00b9_1c1c, b"YES, ERASE", 2);
+                ui.button(pinpad::below(ui), ui::PANEL, b"CANCEL", 2);
+            }
+        }
+    }
+
+    fn system_button_at(&self, ui: &Ui, page: SystemPage, x: usize, y: usize) -> Option<Rect> {
+        match page {
+            SystemPage::Menu(_) => (0..3).map(|i| lock_item(ui, i)).find(|r| r.contains(x, y)),
+            SystemPage::Erase(..) if pinpad::below(ui).contains(x, y) => Some(pinpad::below(ui)),
+            SystemPage::Erase(..) if pin_status(self.display) != 0 => {
+                pinpad::key_at(ui, x, y).map(|i| pinpad::key(ui, i))
+            }
+            SystemPage::Erase(..) => Some(lock_item(ui, 2)).filter(|r| r.contains(x, y)),
+        }
+    }
+
+    fn system_press(&mut self, ui: &Ui, page: SystemPage, pressed: Rect) {
+        match page {
+            SystemPage::Menu(_) => {
+                if pressed == lock_item(ui, 0) {
+                    let said = describe_update(install_update(self.display));
+                    println!("settings: update: {said}");
+                    self.system = Some(SystemPage::Menu(said));
+                } else if pressed == lock_item(ui, 1) {
+                    self.system = Some(SystemPage::Erase(Pin::default(), b""));
+                } else {
+                    self.system = None;
+                }
+            }
+            SystemPage::Erase(mut pin, _) => {
+                if pressed == pinpad::below(ui) {
+                    self.system = Some(SystemPage::Menu(""));
+                    return;
+                }
+                let typed = if pin_status(self.display) == 0 {
+                    pin
+                } else {
+                    let Some(i) = pinpad::key_of(ui, pressed) else {
+                        return;
+                    };
+                    if !pin.tap(i) {
+                        self.system = Some(SystemPage::Erase(pin, b""));
+                        return;
+                    }
+                    pin
+                };
+                // Returns only if it was refused.
+                let said: &[u8] = match erase(self.display, typed.get()) {
+                    E_PERM => b"WRONG PIN",
+                    E_AGAIN => b"TOO MANY TRIES: WAIT",
+                    _ => b"COULD NOT ERASE",
+                };
+                self.system = Some(SystemPage::Erase(Pin::default(), said));
+            }
+        }
+    }
+}
+
 impl Screen for App {
     fn title(&self) -> &'static [u8] {
         b"SETTINGS"
     }
 
     fn draw(&mut self, ui: &mut Ui) {
+        if let Some(page) = self.system {
+            self.draw_system_page(ui, page);
+            return;
+        }
         if let Some(page) = self.lock {
             self.draw_lock_page(ui, page);
             return;
@@ -327,12 +431,16 @@ impl Screen for App {
             ui.line(9, ui::WHITE, line.get());
         }
         ui.button(button(ui, 3), ui::PANEL, b"SET DATE AND TIME", 2);
+        ui.button(system_button(ui), ui::PANEL, b"UPDATE OR ERASE", 2);
         if self.failed {
             ui.line(13, ui::WHITE, b"COULD NOT SAVE");
         }
     }
 
     fn button_at(&self, ui: &Ui, x: usize, y: usize) -> Option<Rect> {
+        if let Some(page) = self.system {
+            return self.system_button_at(ui, page, x, y);
+        }
         if let Some(page) = self.lock {
             return self.lock_button_at(ui, page, x, y);
         }
@@ -343,12 +451,20 @@ impl Screen for App {
         } else {
             (0..4)
                 .map(|i| button(ui, i))
-                .chain([lock_pin_button(ui)])
+                .chain([lock_pin_button(ui), system_button(ui)])
                 .find(|r| r.contains(x, y))
         }
     }
 
     fn press(&mut self, ui: &mut Ui, pressed: Rect) {
+        if let Some(page) = self.system {
+            self.system_press(ui, page, pressed);
+            return;
+        }
+        if !self.setting_time && pressed == system_button(ui) {
+            self.system = Some(SystemPage::Menu(""));
+            return;
+        }
         if let Some(page) = self.lock {
             self.lock_press(ui, page, pressed);
             return;
@@ -402,6 +518,7 @@ fn main(count: usize) -> usize {
     let settings = Settings::load(file);
     let mut app = App {
         display,
+        system: None,
         lock: None,
         file,
         settings,

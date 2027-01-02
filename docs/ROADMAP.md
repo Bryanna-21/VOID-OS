@@ -12,15 +12,16 @@ The order is the owner's. The state of every item is in [CHECKLIST.md](CHECKLIST
 | 4. Security and reliability | Enforced secure boot, sign-in, data protection, recovery |
 | 5. Experience | Desktop, essential apps, accessibility |
 | 6. Release | Installer, updates, reproducible releases |
-| 7. Hardware | One ARM64 board |
+| 7. Hardware | One Android phone with an unlockable bootloader |
 | 8. Commercial | Security review, documentation, demonstration, company |
 
 This is many months of work. It is delivered in batches, each tested before the next.
 
 ## Next batches
 
-1. Switching between apps. (The screen lock with a PIN is done.)
-2. Storage that survives a power cut.
-3. HTTPS (TLS).
+1. The first Android phone: see `HARDWARE.md`. (Phone apps and shipping are done in QEMU.)
+2. Switching between apps, and noticing calls and messages while another app is open.
+3. Storage that survives a power cut.
+4. HTTPS (TLS).
 
 A QEMU-only release is an experimental emulator system, not a phone OS.

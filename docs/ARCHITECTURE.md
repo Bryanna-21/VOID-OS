@@ -68,7 +68,9 @@ Numbers follow the order in which the machine presents the disks.
 1. `arch/*/boot.S` drops to the kernel's privilege level and calls `kmain` (`main.rs`).
 2. `kmain` reads the device tree, turns the MMU on, sets up frames and the heap, the
    interrupt controller and timer, the screen, and the filesystem.
-3. It installs the programs built into the kernel image as `sys/<name>` and starts
+3. If an erase was asked for (`sys/erase`), it removes every file on the root filesystem.
+   It installs the programs built into the kernel image as `sys/<name>` (apps as
+   `sys/pkg/<name>`) and starts
    `sys/init` with two handles: the filesystem (0) and the screen (1, if there is one).
 4. It starts the other CPUs. Each CPU's boot context becomes its idle thread.
 
@@ -82,6 +84,8 @@ shell only after giving up on the launcher.
 The launcher starts each app as its own process and gives it only what it needs.
 
 ## Permissions
+
+Each program has a 64 KiB stack.
 
 A program can name a kernel object only through its own handle table. Each handle carries
 rights (read, write, grant), which can be reduced when passed on and never added. A new

@@ -76,6 +76,43 @@ pub fn key(area: Rect, i: usize, shift: Shift) -> (u8, Rect) {
     (code, rect)
 }
 
+/// A short single line being typed: a name, a number or a message.
+#[derive(Clone, Copy)]
+pub struct Field {
+    buf: [u8; FIELD_MAX],
+    len: usize,
+    max: usize,
+}
+
+pub const FIELD_MAX: usize = 160;
+
+impl Field {
+    pub fn new(max: usize) -> Field {
+        Field {
+            buf: [0; FIELD_MAX],
+            len: 0,
+            max: max.min(FIELD_MAX),
+        }
+    }
+    pub fn text(&self) -> &[u8] {
+        &self.buf[..self.len]
+    }
+    /// Replace the contents with as much of `t` as fits.
+    pub fn set(&mut self, t: &[u8]) {
+        self.len = t.len().min(self.max);
+        self.buf[..self.len].copy_from_slice(&t[..self.len]);
+    }
+    /// A key from the keyboard. ENTER types nothing.
+    pub fn press(&mut self, key: u8) {
+        if key == DELETE {
+            self.len = self.len.saturating_sub(1);
+        } else if (0x20..0x7f).contains(&key) && self.len < self.max {
+            self.buf[self.len] = key;
+            self.len += 1;
+        }
+    }
+}
+
 /// The first line shown after dragging a list: it was `first` when the finger came down
 /// at `from`, and the finger is now at `to`. The content follows the finger.
 pub fn scrolled(

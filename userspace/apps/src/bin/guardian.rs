@@ -59,6 +59,7 @@ fn entries(files: usize) -> [Option<Entry>; LISTED] {
         if path.starts_with(package::DIR)
             && !path.ends_with(".new")
             && let Some(m) = packages::manifest(files, path)
+            && !m.is_system()
         {
             add(m.name(), m.permissions, true);
         }
