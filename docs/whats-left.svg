@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 930" width="1200" height="930" font-family="Arial, Helvetica, sans-serif">
 <rect width="1200" height="930" fill="#fff"/>
 <text x="24" y="46" font-size="28" font-weight="bold" fill="#1c2233">VOID OS: what is left</text>
-<text x="24" y="74" font-size="16" fill="#555d73">As of 1 January 2027. In the order of the owner&#8217;s roadmap.</text>
+<text x="24" y="74" font-size="16" fill="#555d73">As of 2 January 2027. In the order of the owner&#8217;s roadmap.</text>
 <rect x="24" y="96" width="368" height="48" rx="10" fill="#1e7d46"/>
 <text x="208.0" y="127" text-anchor="middle" font-size="18" font-weight="bold" fill="#fff">Done (emulator only)</text>
 <rect x="24" y="156" width="368" height="88" rx="10" fill="#e8f5ee" stroke="#1e7d46"/>
@@ -16,7 +16,7 @@
 <rect x="24" y="378" width="368" height="88" rx="10" fill="#e8f5ee" stroke="#1e7d46"/>
 <text x="40" y="405" font-size="17" font-weight="bold" fill="#1e7d46">Screen and apps</text>
 <text x="40" y="430" font-size="16" fill="#1c2233">Launcher with search, keyboard</text>
-<text x="40" y="452" font-size="16" fill="#1c2233">Eleven apps, store</text>
+<text x="40" y="452" font-size="16" fill="#1c2233">Fourteen apps, store, setup, updates</text>
 <rect x="24" y="478" width="368" height="88" rx="10" fill="#e8f5ee" stroke="#1e7d46"/>
 <text x="40" y="505" font-size="17" font-weight="bold" fill="#1e7d46">Networking (virtual card)</text>
 <text x="40" y="530" font-size="16" fill="#1c2233">DHCP, DNS, TCP, sockets</text>
@@ -57,12 +57,12 @@
 <text x="824" y="230" font-size="16" fill="#1c2233">Accessibility</text>
 <rect x="808" y="256" width="368" height="66" rx="10" fill="#fdf2e0" stroke="#9a5b00"/>
 <text x="824" y="283" font-size="17" font-weight="bold" fill="#9a5b00">6. Release</text>
-<text x="824" y="308" font-size="16" fill="#1c2233">Installer, updates, recovery</text>
+<text x="824" y="308" font-size="16" fill="#1c2233">Installer, published updates</text>
 <rect x="808" y="334" width="368" height="110" rx="10" fill="#fdf2e0" stroke="#9a5b00"/>
 <text x="824" y="361" font-size="17" font-weight="bold" fill="#9a5b00">7. Hardware</text>
-<text x="824" y="386" font-size="16" fill="#1c2233">One ARM64 board first</text>
+<text x="824" y="386" font-size="16" fill="#1c2233">One Android phone first</text>
 <text x="824" y="408" font-size="16" fill="#1c2233">Wi-Fi, audio, camera, battery</text>
-<text x="824" y="430" font-size="16" fill="#1c2233">Modem: calls and SMS</text>
+<text x="824" y="430" font-size="16" fill="#1c2233">Real modem; calls are simulated</text>
 <rect x="808" y="456" width="368" height="88" rx="10" fill="#fdf2e0" stroke="#9a5b00"/>
 <text x="824" y="483" font-size="17" font-weight="bold" fill="#9a5b00">8. Commercial</text>
 <text x="824" y="508" font-size="16" fill="#1c2233">Outside security review</text>

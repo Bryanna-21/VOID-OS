@@ -17,7 +17,7 @@ const KEY: Option<[u8; 32]> = match option_env!("VOID_PACKAGE_KEY") {
 };
 
 /// A malformed key stops the build: it must never silently mean "no key".
-const fn parse_key(hex: &[u8]) -> [u8; 32] {
+pub const fn parse_key(hex: &[u8]) -> [u8; 32] {
     const fn nibble(c: u8) -> u8 {
         match c {
             b'0'..=b'9' => c - b'0',
@@ -33,6 +33,65 @@ const fn parse_key(hex: &[u8]) -> [u8; 32] {
         i += 1;
     }
     key
+}
+
+macro_rules! bundled {
+    ($($name:literal),*) => {
+        [$(include_bytes!(concat!(env!("OUT_DIR"), "/", $name, ".vpk")).as_slice()),*]
+    };
+}
+
+/// The launcher and the system's apps, as packages built into the kernel. Being part of
+/// the kernel image is what makes them trusted.
+static BUNDLED: [&[u8]; 15] = bundled!(
+    "launcher",
+    "about",
+    "files",
+    "calc",
+    "paint",
+    "notes",
+    "clock",
+    "settings",
+    "system",
+    "bridgeline",
+    "store",
+    "guardian",
+    "phone",
+    "messages",
+    "contacts"
+);
+
+/// Put the system's packages where installed apps live. A newer version that was installed
+/// since, and still passes its checks, is kept.
+pub fn preinstall() -> Result<()> {
+    let fs = storage::fs();
+    for image in BUNDLED {
+        let m = Manifest::parse(image).ok_or(KernelError::NotExecutable)?;
+        let path = format!("{}{}", package::DIR, m.name());
+        let old = read_file(path.as_bytes(), HEADER + package::MAX_PROGRAM).ok();
+        if let Some(old) = &old
+            && (old.as_slice() == image
+                || verify(old).is_ok_and(|o| o.is_system() && o.version > m.version))
+        {
+            continue;
+        }
+        let file = fs.create(path.as_bytes())?;
+        fs.truncate(file)?;
+        if fs.write(file, 0, image)? != image.len() {
+            return Err(KernelError::NoSpace);
+        }
+        // Where this app was before it was a package.
+        remove_if_there(format!("sys/{}", m.name()).as_bytes())?;
+    }
+    fs.flush()?;
+    Ok(())
+}
+
+/// The name belongs to one of the system's own apps.
+fn system_name(name: &str) -> bool {
+    BUNDLED
+        .iter()
+        .any(|b| Manifest::parse(b).is_some_and(|m| m.name() == name))
 }
 
 pub const fn checks_signatures() -> bool {
@@ -52,7 +111,9 @@ pub fn verify(image: &[u8]) -> Result<Manifest> {
     if m.arch != arch || program.len() != m.size as usize || sha256::digest(program) != m.sha256 {
         return Err(KernelError::NotExecutable);
     }
-    if let Some(key) = KEY {
+    if let Some(key) = KEY
+        && !BUNDLED.contains(&image)
+    {
         let mut signature = [0; 64];
         signature.copy_from_slice(&image[package::SIGNED..HEADER]);
         if !ed25519::verify(&key, &image[..package::SIGNED], &signature) {
@@ -103,7 +164,10 @@ fn installed_count() -> usize {
             break;
         }
         let n = &name[..len];
-        if n.starts_with(package::DIR.as_bytes()) && !n.ends_with(b".new") {
+        if n.starts_with(package::DIR.as_bytes())
+            && !n.ends_with(b".new")
+            && !core::str::from_utf8(&n[package::DIR.len()..]).is_ok_and(system_name)
+        {
             count += 1;
         }
         i += 1;
@@ -122,6 +186,13 @@ fn remove_if_there(path: &[u8]) -> Result<()> {
 pub fn install(from: &[u8]) -> Result<()> {
     let image = read_file(from, HEADER + package::MAX_PROGRAM)?;
     let m = verify(&image)?;
+    // Without a key nothing proves where a system app came from, and an ordinary package
+    // may not take a system app's place.
+    if (m.is_system() && KEY.is_none() && !BUNDLED.contains(&image.as_slice()))
+        || (!m.is_system() && system_name(m.name()))
+    {
+        return Err(KernelError::Permission);
+    }
     elf::parse(
         &image[HEADER..],
         arch::ELF_CLASS64,
@@ -136,7 +207,9 @@ pub fn install(from: &[u8]) -> Result<()> {
     let old = installed_version(path.as_bytes())?;
     match old {
         Some(v) if v > m.version => return Err(KernelError::Outdated),
-        None if installed_count() >= package::MAX_INSTALLED => return Err(KernelError::NoSpace),
+        None if !m.is_system() && installed_count() >= package::MAX_INSTALLED => {
+            return Err(KernelError::NoSpace);
+        }
         _ => {}
     }
     // Written beside the old one first, so that running out of room loses nothing.
@@ -159,6 +232,10 @@ pub fn uninstall(name: &[u8]) -> Result<()> {
     let name = core::str::from_utf8(name).map_err(|_| KernelError::Invalid)?;
     if !package::valid_name(name) {
         return Err(KernelError::Invalid);
+    }
+    // The system's own apps cannot be taken away.
+    if system_name(name) {
+        return Err(KernelError::Permission);
     }
     let fs = storage::fs();
     fs.remove(format!("{}{name}", package::DIR).as_bytes())?;

@@ -39,8 +39,8 @@ fn start_shell() -> isize {
 
 fn start_launcher() -> isize {
     // The launcher alone may watch for the close gesture; it does not pass that on.
-    let screen = ALL | RIGHT_CONTROL | RIGHT_SYSTEM | RIGHT_NET | RIGHT_LOCK;
-    launch(FS, "sys/launcher", &[(FS, ALL), (DISPLAY, screen)])
+    let screen = ALL | RIGHT_CONTROL | RIGHT_SYSTEM | RIGHT_NET | RIGHT_LOCK | RIGHT_PHONE;
+    launch(FS, "sys/pkg/launcher", &[(FS, ALL), (DISPLAY, screen)])
 }
 
 struct Service {
@@ -140,7 +140,7 @@ fn main(_: usize) -> usize {
     // The shell first, so that there is a way in if the launcher cannot run.
     let mut services = [
         present("sys/shell").then(|| Service::new("shell", start_shell)),
-        (screen && present("sys/launcher")).then(|| Service::new("launcher", start_launcher)),
+        (screen && present("sys/pkg/launcher")).then(|| Service::new("launcher", start_launcher)),
     ];
     for service in services.iter_mut().flatten() {
         service.run();

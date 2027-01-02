@@ -3,6 +3,7 @@
 //! With a PIN set, it also locks the screen: at start-up, on LOCK, and when left alone.
 #![cfg_attr(target_os = "none", no_std, no_main)]
 use libos::calc::Calc;
+use libos::contacts;
 use libos::edit::{self, Shift};
 use libos::gfx::{CELL, Rect};
 use libos::http::Address;
@@ -40,6 +41,10 @@ enum Needs {
     Store,
     /// Guardian: managing permissions, and the files to read.
     Guardian,
+    /// PHONE and MESSAGES: the modem, and the contacts to read.
+    Calling,
+    /// CONTACTS: the contacts file.
+    Contacts,
     /// An installed package: what its manifest asks for (`PERM_*`).
     Package(u32),
 }
@@ -77,6 +82,10 @@ fn installed(fs: usize) -> [Option<Installed>; MAX_INSTALLED] {
         let Some(manifest) = packages::manifest(fs, name) else {
             return;
         };
+        // The system's apps already have their places.
+        if manifest.is_system() {
+            return;
+        }
         let mut path = [0; NAME_MAX];
         path[..name.len()].copy_from_slice(name.as_bytes());
         found[count] = Some(Installed {
@@ -89,72 +98,90 @@ fn installed(fs: usize) -> [Option<Installed>; MAX_INSTALLED] {
     found
 }
 
-const APPS: [App; 11] = [
+const APPS: [App; 14] = [
     App {
         name: "ABOUT",
-        path: "sys/about",
+        path: "sys/pkg/about",
         colour: 0x002f_80ed,
         needs: Needs::Nothing,
     },
     App {
         name: "FILES",
-        path: "sys/files",
+        path: "sys/pkg/files",
         colour: 0x0027_ae60,
         needs: Needs::AllFiles,
     },
     App {
         name: "CALC",
-        path: "sys/calc",
+        path: "sys/pkg/calc",
         colour: 0x00f2_994a,
         needs: Needs::Nothing,
     },
     App {
         name: "PAINT",
-        path: "sys/paint",
+        path: "sys/pkg/paint",
         colour: 0x00eb_5757,
         needs: Needs::Nothing,
     },
     App {
         name: "NOTES",
-        path: "sys/notes",
+        path: "sys/pkg/notes",
         colour: 0x009b_51e0,
         needs: Needs::Files(&["home/note", "home/note2", "home/note3"]),
     },
     App {
         name: "CLOCK",
-        path: "sys/clock",
+        path: "sys/pkg/clock",
         colour: 0x0014_9e9e,
         needs: Needs::Nothing,
     },
     App {
         name: "SETTINGS",
-        path: "sys/settings",
+        path: "sys/pkg/settings",
         colour: 0x0060_6a80,
         needs: Needs::Settings,
     },
     App {
         name: "SYSTEM",
-        path: "sys/system",
+        path: "sys/pkg/system",
         colour: 0x008d_6e63,
         needs: Needs::System,
     },
     App {
         name: "BRIDGELINE",
-        path: "sys/bridgeline",
+        path: "sys/pkg/bridgeline",
         colour: 0x0000_a8c6,
         needs: Needs::Browser,
     },
     App {
         name: "STORE",
-        path: "sys/store",
+        path: "sys/pkg/store",
         colour: 0x00c2_3b93,
         needs: Needs::Store,
     },
     App {
         name: "GUARDIAN",
-        path: "sys/guardian",
+        path: "sys/pkg/guardian",
         colour: 0x0033_7a3a,
         needs: Needs::Guardian,
+    },
+    App {
+        name: "PHONE",
+        path: "sys/pkg/phone",
+        colour: 0x0016_a34a,
+        needs: Needs::Calling,
+    },
+    App {
+        name: "MESSAGES",
+        path: "sys/pkg/messages",
+        colour: 0x0025_63eb,
+        needs: Needs::Calling,
+    },
+    App {
+        name: "CONTACTS",
+        path: "sys/pkg/contacts",
+        colour: 0x00b4_5309,
+        needs: Needs::Contacts,
     },
 ];
 
@@ -182,7 +209,25 @@ struct Lock {
 /// The home screen locks itself after this many ticks without a touch.
 const IDLE: usize = 60 * 100;
 
+/// Its presence says the welcome screen has been finished with.
+const SETUP_DONE: &str = "home/setup";
+
+/// Where SETTINGS is in `APPS`.
+const SETTINGS_APP: usize = 6;
+
+/// The two buttons of the welcome screen.
+fn setup_button(ui: &Ui, i: usize) -> Rect {
+    Rect {
+        x: 20,
+        y: TOP + 300 + i * 80,
+        w: ui.width - 40,
+        h: 60,
+    }
+}
+
 struct Home {
+    /// The welcome screen of a new or erased phone is up.
+    setup: bool,
     held: Held,
     locked: Option<Lock>,
     /// A PIN is set (or its record is damaged, which locks as well).
@@ -363,7 +408,7 @@ fn icon(ui: &Ui, i: usize, count: usize) -> Rect {
     let body = ui.body().h - SEARCH;
     let rows = count.div_ceil(3).max(3);
     // Room under each icon for its name.
-    let side = (ui.width / 4).min((body - rows * 28) / rows);
+    let side = (ui.width / 4).min((body - rows * 36) / rows);
     let gap = (ui.width - 3 * side) / 4;
     let down = gap.min((body - rows * side) / (rows + 1));
     Rect {
@@ -525,6 +570,20 @@ fn start_at(held: Held, app: &App, path: &str, name: &str, home: Rect) -> Result
             close(file as usize);
             pid
         }
+        Needs::Calling | Needs::Contacts => {
+            let file = open(fs, contacts::PATH, OPEN_CREATE | OPEN_WRITE);
+            if file < 0 {
+                return Err("COULD NOT OPEN ITS FILE");
+            }
+            let grants = if matches!(app.needs, Needs::Calling) {
+                [(display, all | RIGHT_PHONE), (file as usize, RIGHT_READ)]
+            } else {
+                [screen, (file as usize, all)]
+            };
+            let pid = launch(fs, app.path, &grants);
+            close(file as usize);
+            pid
+        }
         Needs::System => {
             let file = open(fs, log::PATH, OPEN_CREATE);
             if file < 0 {
@@ -618,6 +677,15 @@ impl Screen for Home {
             self.draw_lock(ui, &lock);
             return;
         }
+        if self.setup {
+            ui.line(1, ui::ACCENT, b"WELCOME TO VOID OS");
+            ui.line(3, ui::WHITE, b"SET YOUR TIME ZONE AND");
+            ui.line(4, ui::WHITE, b"A PIN, OR START NOW.");
+            ui.line(5, ui::GREY, b"SETTINGS HAS THEM LATER.");
+            ui.button(setup_button(ui, 0), ui::PANEL, b"SET TIME AND PIN", 2);
+            ui.button(setup_button(ui, 1), ui::ACCENT, b"START", 2);
+            return;
+        }
         if self.query.is_some() {
             self.draw_search(ui);
             return;
@@ -654,6 +722,11 @@ impl Screen for Home {
         if self.locked.is_some() {
             return pinpad::key_at(ui, x, y).map(|i| pinpad::key(ui, i));
         }
+        if self.setup {
+            return (0..2)
+                .map(|i| setup_button(ui, i))
+                .find(|r| r.contains(x, y));
+        }
         if self.query.is_some() {
             let rows = self.found().1;
             return (0..rows)
@@ -674,6 +747,20 @@ impl Screen for Home {
         if self.locked.is_some() {
             if let Some(i) = pinpad::key_of(ui, button) {
                 self.key(i);
+            }
+            return;
+        }
+        if self.setup {
+            if button == setup_button(ui, 0) {
+                self.launch_app(ui, SETTINGS_APP);
+            } else if button == setup_button(ui, 1) {
+                let file = open(self.held.fs, SETUP_DONE, OPEN_CREATE | OPEN_WRITE);
+                if file >= 0 {
+                    close(file as usize);
+                }
+                // A full disk must not trap anyone on this screen.
+                self.setup = false;
+                println!("launcher: setup finished");
             }
             return;
         }
@@ -787,9 +874,19 @@ fn main(count: usize) -> usize {
         return 1;
     }
     apply_settings(Held { fs, display });
-    println!("launcher: ready");
     let has_pin = pin_status(display) != 0;
+    // A phone with a PIN has plainly been set up.
+    let seen = open(fs, SETUP_DONE, 0);
+    if seen >= 0 {
+        close(seen as usize);
+    }
+    let setup = seen < 0 && !has_pin;
+    if setup {
+        println!("launcher: first boot");
+    }
+    println!("launcher: ready");
     let mut home = Home {
+        setup,
         held: Held { fs, display },
         locked: None,
         has_pin,

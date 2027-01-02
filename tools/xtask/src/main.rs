@@ -31,7 +31,7 @@ const USAGE: &str = "usage: cargo xtask <command>
   qemu ARCH [shell|gui] [QEMU ARGS]  boot in QEMU; without a mode, run the self-test
   mkimg ARCH [--out FILE] [--key PEM]   boot disk with the built kernel in slot A
   package-zip [--out FILE] [--key PEM]  kernels, bootloaders and boot disks in one zip
-  pack ARCH ELF OUT NAME LABEL VERSION [data] [files] [net] [--key PEM]  make an app package
+  pack ARCH ELF OUT NAME LABEL VERSION [data] [files] [net] [system] [--key PEM]  make an app package
   appkey PEM                         the value of VOID_PACKAGE_KEY for a signing key
 Environment for build: VOID_PACKAGE_KEY=hex makes the kernel install only signed packages;
 VOID_SIGNING_KEY=PEM signs the sample package.
@@ -144,23 +144,26 @@ fn bare(command: &mut Command, arch: Arch, std: &str) {
 
 // ---- build ------------------------------------------------------------------------
 
-const PROGRAMS: [&str; 16] = [
-    "init",
-    "shell",
-    "launcher",
-    "selftest",
-    "probe",
-    "about",
-    "files",
-    "calc",
-    "paint",
-    "notes",
-    "clock",
-    "settings",
-    "system",
-    "bridgeline",
-    "store",
-    "guardian",
+/// Programs the kernel installs as they are: `init`, the recovery shell and the tests.
+const PROGRAMS: [&str; 4] = ["init", "shell", "selftest", "probe"];
+
+/// The launcher and the system's apps, each shipped as a package: name and label.
+const APPS: [(&str, &str); 15] = [
+    ("launcher", "EXILE"),
+    ("about", "ABOUT"),
+    ("files", "FILES"),
+    ("calc", "CALC"),
+    ("paint", "PAINT"),
+    ("notes", "NOTES"),
+    ("clock", "CLOCK"),
+    ("settings", "SETTINGS"),
+    ("system", "SYSTEM"),
+    ("bridgeline", "BRIDGELINE"),
+    ("store", "STORE"),
+    ("guardian", "GUARDIAN"),
+    ("phone", "PHONE"),
+    ("messages", "MESSAGES"),
+    ("contacts", "CONTACTS"),
 ];
 
 fn objcopy() -> Result<OsString> {
@@ -217,12 +220,32 @@ fn build(arch: Arch) -> Result<()> {
             .arg(dist.join("user").join(format!("{name}.elf"))))?;
     }
 
+    let key = env::var_os("VOID_SIGNING_KEY").filter(|k| !k.is_empty());
+    for (name, label) in APPS {
+        let elf = dist.join("user").join(format!("{name}.elf"));
+        run(Command::new(&objcopy)
+            .arg("--strip-all")
+            .arg(release.join(name))
+            .arg(&elf))?;
+        let package = pack(
+            arch,
+            &read(&elf)?,
+            &Package {
+                name,
+                label,
+                version: 1,
+                permissions: package_format::PERM_SYSTEM,
+            },
+            key.as_ref().map(Path::new),
+        )?;
+        write(&dist.join("user").join(format!("{name}.vpk")), &package)?;
+    }
+
     // The sample package: built like an app, but shipped to be installed.
     run(Command::new(&objcopy)
         .arg("--strip-all")
         .arg(release.join("dice"))
         .arg(dist.join("user/dice.elf")))?;
-    let key = env::var_os("VOID_SIGNING_KEY").filter(|k| !k.is_empty());
     let sample = pack(
         arch,
         &read(&dist.join("user/dice.elf"))?,
@@ -340,6 +363,7 @@ fn pack_command(args: &[String]) -> Result<()> {
             "data" => permissions |= package_format::PERM_DATA,
             "files" => permissions |= package_format::PERM_FILES,
             "net" => permissions |= package_format::PERM_NET,
+            "system" => permissions |= package_format::PERM_SYSTEM,
             "--key" => key = Some(PathBuf::from(rest.next().ok_or("--key needs a value")?)),
             _ => return Err(format!("unknown option {a:?}")),
         }

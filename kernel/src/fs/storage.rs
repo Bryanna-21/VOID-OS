@@ -103,6 +103,12 @@ impl Sectors for VirtioBlk {
     }
 }
 
+/// The boot disk, if there is one. Requires the kernel lock.
+pub fn boot_disk() -> Option<&'static mut VirtioBlk> {
+    // SAFETY: serialised by the caller as documented.
+    unsafe { (*(&raw mut BOOT)).as_mut() }
+}
+
 /// Tell the bootloader that the slot it last tried works.
 pub fn mark_boot_ok() {
     // SAFETY: single-CPU boot.

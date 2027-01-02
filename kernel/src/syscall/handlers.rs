@@ -8,9 +8,11 @@ use crate::drivers::rtc;
 use crate::fs::storage;
 use crate::loader;
 use crate::mm::{self, vmm};
+use crate::modem;
 use crate::poweroff;
 use crate::sched::{self, Process, Wait, cpu};
 use crate::screenlock;
+use crate::ship;
 use alloc::vec;
 use core::sync::atomic::{AtomicI32, AtomicU32, Ordering::SeqCst};
 use nebula_core::abi::*;
@@ -301,6 +303,58 @@ pub fn sys_lock(a: Args) -> Result<Out> {
         _ => return Err(KernelError::Invalid),
     }
     value(0)
+}
+
+pub fn sys_ship(a: Args) -> Result<Out> {
+    let c = cap(a[0], RIGHT_LOCK)?;
+    match a[1] {
+        SHIP_ERASE => {
+            // The console already has the machine in its hands; a screen must know the PIN.
+            if c.object != Object::Fs && screenlock::is_set()? {
+                let mut pin = [0u8; PIN_MAX];
+                if a[3] == 0 || a[3] > PIN_MAX {
+                    return Err(KernelError::Permission);
+                }
+                vmm::copy_in(a[2] as u64, &mut pin[..a[3]])?;
+                screenlock::check(&pin[..a[3]], sched::scheduler().now)?;
+            }
+            ship::request_erase()?;
+            kprintln!("erase: asked for, restarting");
+            crate::restart()
+        }
+        SHIP_UPDATE => value(ship::update()?),
+        _ => Err(KernelError::Invalid),
+    }
+}
+
+pub fn sys_modem(a: Args) -> Result<Out> {
+    cap(a[0], RIGHT_PHONE)?;
+    if a[1] == MODEM_PRESENT {
+        return value(usize::from(modem::channel().is_some()));
+    }
+    let channel = modem::channel().ok_or(KernelError::NotFound)?;
+    let mut buf = [0u8; MODEM_MAX];
+    let len = a[3].min(MODEM_MAX);
+    match a[1] {
+        MODEM_READ => {
+            // Checked before anything is taken from the modem.
+            vmm::check_writable(a[2] as u64, len)?;
+            let got = channel.read(&mut buf[..len]);
+            vmm::copy_out(a[2] as u64, &buf[..got])?;
+            value(got)
+        }
+        MODEM_WRITE => {
+            if a[3] == 0 || a[3] > MODEM_MAX {
+                return Err(KernelError::Invalid);
+            }
+            vmm::copy_in(a[2] as u64, &mut buf[..len])?;
+            if !channel.write(&buf[..len]) {
+                return Err(KernelError::Io);
+            }
+            value(len)
+        }
+        _ => Err(KernelError::Invalid),
+    }
 }
 
 pub fn sys_map(a: Args) -> Result<Out> {

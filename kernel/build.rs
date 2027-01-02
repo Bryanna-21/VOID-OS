@@ -14,27 +14,31 @@ fn main() {
     };
     // The bundled user programs are built first (see build.sh).
     let out = env::var("OUT_DIR").unwrap();
-    for name in [
-        "init",
-        "shell",
-        "launcher",
-        "selftest",
-        "probe",
-        "about",
-        "files",
-        "calc",
-        "paint",
-        "notes",
-        "clock",
-        "settings",
-        "system",
-        "bridgeline",
-        "store",
-        "guardian",
-    ] {
-        let from = format!("{dir}/../dist/{arch}/user/{name}.elf");
+    let programs = [
+        "init.elf",
+        "shell.elf",
+        "selftest.elf",
+        "probe.elf",
+        "launcher.vpk",
+        "about.vpk",
+        "files.vpk",
+        "calc.vpk",
+        "paint.vpk",
+        "notes.vpk",
+        "clock.vpk",
+        "settings.vpk",
+        "system.vpk",
+        "bridgeline.vpk",
+        "store.vpk",
+        "guardian.vpk",
+        "phone.vpk",
+        "messages.vpk",
+        "contacts.vpk",
+    ];
+    for name in programs {
+        let from = format!("{dir}/../dist/{arch}/user/{name}");
         println!("cargo:rerun-if-changed={from}");
-        fs::copy(&from, format!("{out}/{name}.elf"))
+        fs::copy(&from, format!("{out}/{name}"))
             .unwrap_or_else(|e| panic!("{from}: {e}; build with ./build.sh"));
     }
     let sample = format!("{dir}/../dist/{arch}/user/dice.vpk");

@@ -1,7 +1,7 @@
 # Nebula OS (VOID-OS)
 
 A small, self-contained operating system in Rust for **AArch64** and **ARMv7-A**, aiming
-at phones from 1 GB of RAM. So far: a kernel, a bootloader, an init process, a recovery shell, a launcher, eleven apps and basic
+at phones from 1 GB of RAM. So far: a kernel, a bootloader, an init process, a recovery shell, a launcher, fourteen apps and basic
 networking, with no third-party crates.
 
 **It runs in QEMU's `virt` machine only. It does not run on a phone yet.**
@@ -15,11 +15,13 @@ networking, with no third-party crates.
 | Bootloader | A/B slots with automatic fallback, SHA-256 checks and optional Ed25519 signatures; see `docs/BOOTLOADER.md` |
 | Networking | virtio-net, DHCP, DNS, TCP and HTTP in QEMU; see `docs/NETWORK.md` |
 | Screen and touch | virtio display and tablet, and a PIN screen lock; see `docs/DISPLAY.md` |
-| Userspace | `init`, a serial recovery shell, a launcher with search, and About, Files, Calc, Paint, Notes, Clock, Settings, System, BridgeLine, EXILE Store and Guardian, plus installable packages (`docs/PACKAGES.md`), each its own process |
+| Userspace | `init`, a serial recovery shell, a launcher with search, and About, Files, Calc, Paint, Notes, Clock, Settings, System, BridgeLine, EXILE Store, Guardian, Phone, Messages and Contacts, all `.vpk` packages, plus installable ones (`docs/PACKAGES.md`) |
+| Shipping | Welcome screen, factory reset, updates into the spare boot slot |
+| Telephony | Calls and text messages against a simulated modem only; no sound |
 | Drivers | PCIe, SD and UFS used by the kernel; touch, power, buses and others tested only in simulation, see `docs/ARCHITECTURE.md` |
 | Workflows | Checks and boot tests on every push, nightly matrix, tagged releases |
 
-Not started: drivers proven on phone hardware, HTTPS, Wi-Fi, audio, telephony, power management
+Not started: drivers proven on phone hardware, HTTPS, Wi-Fi, audio, real modems, power management
 and running apps in the background. The plan is in `docs/ROADMAP.md`.
 
 ## Build and run
@@ -39,6 +41,8 @@ cargo xtask                   # the tool behind the three scripts above; lists i
 python3 tools/ui-test.py aarch64     # tap the screen automatically
 python3 tools/shell-test.py aarch64  # drive init and the shell
 python3 tools/lock-test.py aarch64   # the screen lock and its PIN
+python3 tools/phone-test.py aarch64  # phone apps (simulated modem), setup, erase
+python3 tools/update-test.py aarch64 # in-system updates through the bootloader
 tools/boot-test.sh aarch64    # bootloader scenarios
 python3 tools/disk-test.py aarch64   # FAT32, ext2 and partitions, on virtio, SD and UFS
 ./matrix.sh                   # CPUs, RAM sizes, core counts

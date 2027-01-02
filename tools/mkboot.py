@@ -3,11 +3,12 @@
 
   mkboot.py create DISK --arch aarch64|armv7 KERNEL      new disk, KERNEL in slot A
   mkboot.py update DISK --arch aarch64|armv7 KERNEL      KERNEL into the spare slot
+  mkboot.py pack FILE --arch aarch64|armv7 KERNEL        an update file for the phone
   mkboot.py status DISK
   mkboot.py keygen KEY.pem                                new signing key (keep it private)
   mkboot.py pubkey KEY.pem                                hex to build the loader with
 
-create and update take --key KEY.pem to sign the image.
+create, update and pack take --key KEY.pem to sign the image.
 """
 import argparse
 import hashlib
@@ -101,7 +102,7 @@ def write_image(f, slot, arch, path, key):
 def main():
     p = argparse.ArgumentParser(description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("command", choices=["create", "update", "status", "keygen", "pubkey"])
+    p.add_argument("command", choices=["create", "update", "pack", "status", "keygen", "pubkey"])
     p.add_argument("disk", help="disk image, or the key file for keygen/pubkey")
     p.add_argument("kernel", nargs="?")
     p.add_argument("--arch", choices=ARCHES)
@@ -118,10 +119,19 @@ def main():
         print(public_key(a.disk).hex())
         return
     if a.command != "status" and not (a.kernel and a.arch):
-        p.error("create and update need KERNEL and --arch")
+        p.error("create, update and pack need KERNEL and --arch")
 
     if a.key:
         public_key(a.key)  # fail before the disk is touched
+    if a.command == "pack":
+        # An update file is what a slot holds: a header sector, then the image.
+        with tempfile.TemporaryFile() as f:
+            write_image(f, 0, a.arch, a.kernel, a.key)
+            f.seek(slot_start(0) * SECTOR)
+            data = f.read()
+        with open(a.disk, "wb") as out:
+            out.write(data[:SECTOR + struct.unpack_from("<I", data, 12)[0]])
+        return
     if a.command == "create":
         with open(a.disk, "xb") as f:
             f.truncate(slot_start(2) * SECTOR)

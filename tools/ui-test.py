@@ -24,7 +24,8 @@ ACCENT = (0x7C, 0x5C, 0xFF)
 ICONS = [(0x2F, 0x80, 0xED), (0x27, 0xAE, 0x60), (0xF2, 0x99, 0x4A), (0xEB, 0x57, 0x57),
          (0x9B, 0x51, 0xE0),
          (0x14, 0x9E, 0x9E), (0x60, 0x6A, 0x80), (0x8D, 0x6E, 0x63),
-         (0x00, 0xA8, 0xC6), (0xC2, 0x3B, 0x93), (0x33, 0x7A, 0x3A)]
+         (0x00, 0xA8, 0xC6), (0xC2, 0x3B, 0x93), (0x33, 0x7A, 0x3A),
+         (0x16, 0xA3, 0x4A), (0x25, 0x63, 0xEB), (0xB4, 0x53, 0x09)]
 BANNER = (0x80, 0x20, 0x30)
 WHITE = (0xF0, 0xF4, 0xFF)
 
@@ -32,9 +33,9 @@ WHITE = (0xF0, 0xF4, 0xFF)
 TOP, BOTTOM = 44, 72
 BODY = H - TOP - BOTTOM
 (ABOUT, FILES, CALC, PAINT, NOTES, CLOCK, SETTINGS, SYSTEM,
- BRIDGELINE, STORE, GUARDIAN, DICE) = range(12)
+ BRIDGELINE, STORE, GUARDIAN, PHONE, MESSAGES, CONTACTS, DICE) = range(15)
 NAMES = ["ABOUT", "FILES", "CALC", "PAINT", "NOTES", "CLOCK", "SETTINGS", "SYSTEM",
-         "BRIDGELINE", "STORE", "GUARDIAN", "DICE"]
+         "BRIDGELINE", "STORE", "GUARDIAN", "PHONE", "MESSAGES", "CONTACTS", "DICE"]
 
 
 # Room above the icons for the launcher's search bar.
@@ -43,9 +44,9 @@ SEARCH_BAR = (20, TOP + 6, W - 40, 36)
 
 
 def icon(i):
-    """Eleven apps are built in, so there are four rows with or without one installed."""
-    rows, body = 4, BODY - SEARCH
-    side = min(W // 4, (body - rows * 28) // rows)
+    """Fourteen apps are built in, so there are five rows with or without one installed."""
+    rows, body = 5, BODY - SEARCH
+    side = min(W // 4, (body - rows * 36) // rows)
     gap = (W - 3 * side) // 4
     down = min(gap, (body - rows * side) // (rows + 1))
     return (gap + (i % 3) * (side + gap), TOP + SEARCH + down + (i // 3) * (side + down), side, side)
@@ -110,6 +111,8 @@ def reads(shot, row, text):
     return True
 
 
+SETUP = (20, TOP + 300, W - 40, 60)
+START = (20, TOP + 380, W - 40, 60)
 HOME = (W // 4, H - BOTTOM + 12, W // 2, BOTTOM - 24)
 CRASH = (20, TOP + BODY - 70, W - 40, 52)
 FREEZE = (20, CRASH[1] - 64, W - 40, 52)
@@ -128,6 +131,9 @@ class Machine:
     def __init__(self, arch, work, disk=None, size=(W, H), extra=()):
         self.work = work
         self.size = size
+        # `wait_line` past the welcome screen, unless a test wants to see it.
+        self.raw = False
+        self.welcomed = False
         self.log = os.path.join(work, "serial.log")
         sock = os.path.join(work, "qmp.sock")
         for stale in (self.log, sock):
@@ -180,7 +186,21 @@ class Machine:
         except FileNotFoundError:
             return ""
 
+    def finish_setup(self):
+        """Tap START on the welcome screen of a new phone, if it is up."""
+        if self.welcomed or "launcher: first boot" not in self.serial():
+            return
+        self.welcomed = True
+        self.tap(START)
+        self.wait_line("launcher: setup finished")
+
     def wait_line(self, text, count=1):
+        if text == "launcher: ready" and not self.raw:
+            self.raw = True
+            self.wait_line(text, count)
+            self.raw = False
+            self.finish_setup()
+            return
         deadline = time.monotonic() + PATIENCE
         while self.serial().count(text) < count:
             if time.monotonic() > deadline or self.process.poll() is not None:
@@ -296,7 +316,7 @@ def apps(t):
     m.wait_line("launcher: ready")
     t.check("the kernel found the screen and touch input"
             if f"display: {W}x{H}, touch" in m.serial() else "home screen started")
-    t.check("home screen shows eleven apps", m.until("no home screen", home_shown), "home.png")
+    t.check("home screen shows fourteen apps", m.until("no home screen", home_shown), "home.png")
 
     first_about = t.open(ABOUT)
     t.check("ABOUT runs as its own process", first_about, "about.png")

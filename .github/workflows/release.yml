@@ -28,6 +28,8 @@ jobs:
             bash scripts/ci-run.sh "Lock tests $a" python3 tools/lock-test.py "$a"
             bash scripts/ci-run.sh "Package tests $a" python3 tools/package-test.py "$a"
             bash scripts/ci-run.sh "Network tests $a" python3 tools/net-test.py "$a"
+            bash scripts/ci-run.sh "Phone tests $a" python3 tools/phone-test.py "$a"
+            bash scripts/ci-run.sh "Update tests $a" python3 tools/update-test.py "$a"
           done
       # Set the repository variable NEBULA_BOOT_PUBKEY (from `mkboot.py pubkey`) to ship a
       # loader that only starts images you signed. The private key never goes to GitHub.

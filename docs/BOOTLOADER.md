@@ -38,6 +38,19 @@ qemu-system-aarch64 -machine virt,gic-version=2 -cpu cortex-a53 -m 1G -smp 4 -no
 `cargo xtask package-zip` puts the kernels, loaders and a new boot disk for each processor
 into `dist/nebula.zip`.
 
+## Updating from inside the system
+
+Make an update file and put it on a disk the phone can read, as `update.void` (on the first
+FAT32 or ext2 disk, or in `home/`):
+
+```sh
+python3 tools/mkboot.py pack update.void --arch aarch64 dist/aarch64/Image   # --key to sign
+```
+
+Then SETTINGS, UPDATE OR ERASE, INSTALL UPDATE, or `update` in the shell, and restart. The
+file is written to the slot that is not running. The running slot must have started
+successfully before, and stays as the fallback. `tools/update-test.py` covers this.
+
 ## Signed images
 
 ```sh

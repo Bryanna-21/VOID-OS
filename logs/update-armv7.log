@@ -1,0 +1,14 @@
+PASS update: update: NO UPDATE FILE
+PASS update: update: NOT A GOOD UPDATE
+PASS update: update: NOT A GOOD UPDATE
+PASS a refused update leaves slot B empty
+PASS write home/mine keep: 
+PASS update: update: INSTALLED IN B
+PASS the update starts from slot B and is marked good
+PASS cat home/mine: keep
+PASS cat home/mine: keep
+PASS cat home/mine: not found
+PASS pkg remove files: permission denied
+PASS update: update: INSTALLED IN A
+PASS the running slot stays as the fallback
+update tests (armv7): all passed

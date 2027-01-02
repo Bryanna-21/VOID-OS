@@ -57,6 +57,10 @@ fn entries(fs: usize) -> [Option<Entry>; LISTED] {
             let Some(manifest) = packages::manifest(fs, name) else {
                 return;
             };
+            // The system's own apps are neither removed nor installed from here.
+            if manifest.is_system() {
+                return;
+            }
             // A file that would change nothing is not offered.
             let here = |e: &Entry| {
                 e.installed

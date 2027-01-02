@@ -347,3 +347,48 @@ pub fn pin_set(handle: usize, old: &[u8], new: &[u8]) -> isize {
 pub fn pin_reset(fs: usize) -> isize {
     lock_call(fs, LOCK_RESET, &[])
 }
+
+// ---- the modem -----------------------------------------------------------------------
+/// 1 if there is a modem. `handle` must carry `RIGHT_PHONE`, as for all of these.
+pub fn modem_present(handle: usize) -> isize {
+    call(SYS_MODEM, [handle, MODEM_PRESENT, 0, 0, 0])
+}
+/// What has arrived from the modem, without waiting.
+pub fn modem_read(handle: usize, b: &mut [u8]) -> isize {
+    call(
+        SYS_MODEM,
+        [handle, MODEM_READ, b.as_mut_ptr() as usize, b.len(), 0],
+    )
+}
+pub fn modem_write(handle: usize, b: &[u8]) -> isize {
+    call(
+        SYS_MODEM,
+        [handle, MODEM_WRITE, b.as_ptr() as usize, b.len(), 0],
+    )
+}
+
+// ---- shipping ------------------------------------------------------------------------
+/// Erase everything and restart. `handle` must carry `RIGHT_LOCK`; `pin` is looked at
+/// only for a screen with a PIN set. Returns only if refused.
+pub fn erase(handle: usize, pin: &[u8]) -> isize {
+    call(
+        SYS_SHIP,
+        [handle, SHIP_ERASE, pin.as_ptr() as usize, pin.len(), 0],
+    )
+}
+/// Install the update file into the spare boot slot: 0 for A, 1 for B, or an error.
+pub fn install_update(handle: usize) -> isize {
+    call(SYS_SHIP, [handle, SHIP_UPDATE, 0, 0, 0])
+}
+/// What `install_update` returned, in words.
+pub fn describe_update(result: isize) -> &'static str {
+    match result {
+        0 => "INSTALLED IN A, RESTART",
+        1 => "INSTALLED IN B, RESTART",
+        E_NOENT => "NO UPDATE FILE",
+        E_EXEC => "NOT A GOOD UPDATE",
+        E_PERM => "NOT SIGNED BY THE MAKER",
+        E_AGAIN => "RESTART FIRST",
+        _ => "COULD NOT INSTALL",
+    }
+}

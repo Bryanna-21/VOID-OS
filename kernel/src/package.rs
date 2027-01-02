@@ -26,7 +26,10 @@ pub const PERM_DATA: u32 = 1;
 pub const PERM_FILES: u32 = 2;
 /// The app may use the network.
 pub const PERM_NET: u32 = 4;
-const PERMS: u32 = PERM_DATA | PERM_FILES | PERM_NET;
+/// Part of the system: the launcher gives it what the system app of its name needs. Only
+/// packages built into the kernel, or signed with its key, may carry it.
+pub const PERM_SYSTEM: u32 = 8;
+const PERMS: u32 = PERM_DATA | PERM_FILES | PERM_NET | PERM_SYSTEM;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Manifest {
@@ -103,6 +106,11 @@ impl Manifest {
             && self.colour <= 0x00ff_ffff
             && self.size >= 1
             && self.size as usize <= MAX_PROGRAM
+    }
+
+    /// One of the apps the system comes with, or a newer version of one.
+    pub fn is_system(&self) -> bool {
+        self.permissions & PERM_SYSTEM != 0
     }
 
     pub fn name(&self) -> &str {
@@ -207,7 +215,7 @@ mod tests {
             (0, b'X'),
             (4, 9),
             (8, 0),
-            (12, 8),
+            (12, 16),
             (22, 0x20),
             (24, b'/'),
             (38, b'a'),

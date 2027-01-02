@@ -12,7 +12,7 @@ use nebula_core::frame::PAGE;
 use nebula_core::package::{HEADER, MAGIC};
 use nebula_core::pt::Kind;
 
-const USTACK_PAGES: u64 = 4;
+const USTACK_PAGES: u64 = 16;
 const MAX_PROGRAM: u64 = 1 << 20;
 const MAX_FILE: u64 = MAX_PROGRAM + HEADER as u64;
 

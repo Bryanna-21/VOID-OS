@@ -89,10 +89,29 @@ SET DATE AND TIME, in Settings, moves the clock by days, hours and minutes. The 
 own clock is not changed; the difference is saved and applied at each start.
 USE DEVICE CLOCK removes it. A machine with no clock cannot have its time set.
 
+## Phone, Messages and Contacts
+
+CONTACTS keeps `home/contacts`. PHONE and MESSAGES may read it, and are given the screen with
+the right to use the modem; no other app has that right. The kernel only carries bytes to and
+from the modem (a virtio console in QEMU); the AT commands are in `userspace/libos/src/modem.rs`,
+which refuses numbers and message text that could add a command.
+
+Limits: no sound; a call or message arriving while another app is open is not announced;
+messages are plain English characters, 160 at most, and one line.
+
+`tools/phone-test.py` plays the modem.
+
+## First start, update and erase
+
+A new or erased phone shows a welcome screen with SET TIME AND PIN and START. SETTINGS,
+UPDATE OR ERASE, installs an update (see `BOOTLOADER.md`) or erases everything; erasing asks
+for the PIN if one is set. From the console: `update` and `erase everything`.
+
 ## Adding an app
 
 1. Write `userspace/apps/src/bin/<name>.rs`: implement `ui::Screen` and take the handles with `libos::grants`.
-2. Add `<name>` to `build.sh`, `kernel/build.rs` and the `programs!` list in `kernel/src/main.rs`.
+2. Add `<name>` to `APPS` in `tools/xtask/src/main.rs`, to the list in `kernel/build.rs` and to
+   `BUNDLED` in `kernel/src/apps.rs`. It is then built into the kernel as a system `.vpk`.
 3. Add it to `APPS` in `userspace/launcher/src/main.rs` with the permissions it needs.
 4. Add a test to `tools/ui-test.py`.
 

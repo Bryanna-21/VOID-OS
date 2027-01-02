@@ -319,3 +319,17 @@ pub fn keyboard_area(ui: &Ui) -> Rect {
         ..body
     }
 }
+
+/// A labelled box showing what has been typed; `on` marks the one the keyboard types in.
+/// Long text wraps.
+pub fn field(ui: &mut Ui, r: Rect, name: &[u8], text: &[u8], on: bool) {
+    ui.canvas
+        .rect(r.x, r.y, r.w, r.h, if on { PRESSED } else { PANEL });
+    ui.canvas.text(r.x + 8, r.y + 6, 1, GREY, name);
+    let columns = (r.w.saturating_sub(16) / (CELL * 2)).max(1);
+    let rows = (r.h.saturating_sub(22) / 20).max(1);
+    let skip = text.len().div_ceil(columns).saturating_sub(rows);
+    for (i, line) in text.chunks(columns).skip(skip).take(rows).enumerate() {
+        ui.canvas.text(r.x + 8, r.y + 20 + i * 20, 2, WHITE, line);
+    }
+}
